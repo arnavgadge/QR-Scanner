@@ -52,8 +52,15 @@ If the codes are different, don't install. Download again, or contact us.
    - Click **Run anyway**.
 3. Windows asks **"Do you want to allow this app to make changes to your device?"** Click
    **Yes**. (If you are not an administrator, enter an administrator's password.)
-4. The installer runs by itself, with no further questions. When it finishes, the app opens. You
-   find it later as **VICIMUS Serial Station** on the Desktop and in the Start menu.
+4. The installer runs by itself, with no further questions. It may take a minute: it also
+   installs the **Microsoft Visual C++ Runtime**, which the camera reader needs (skipped if the
+   computer already has it). When it finishes, the app opens. You find it later as
+   **VICIMUS Serial Station** on the Desktop and in the Start menu.
+
+If Windows later asks to **restart** to finish installing the Visual C++ Runtime, restart when
+convenient. Everything except reading serials with the camera works before the restart.
+
+The Visual C++ Runtime stays installed if you uninstall the app: other programs may use it.
 
 ### Firewall
 

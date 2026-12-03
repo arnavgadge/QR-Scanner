@@ -370,10 +370,13 @@ describe('line finder', () => {
   });
 });
 
-// Runs the bundled model when it has been built into build/ocr (npm run build).
+// Runs the bundled model when it has been built into build/ocr (npm run build). CI sets
+// VICIMUS_REQUIRE_MODEL_TEST=1, so there a missing model fails instead of skipping.
 const model = join(__dirname, '..', 'build', 'ocr', 'rec.onnx');
-describe.skipIf(!existsSync(model))('bundled model', () => {
-  it('loads and gives a reading for a blank picture without failing', async () => {
+const modelRequired = process.env.VICIMUS_REQUIRE_MODEL_TEST === '1';
+describe.skipIf(!existsSync(model) && !modelRequired)('bundled model', () => {
+  it('loads (through the dict.txt check) and gives a reading for a blank picture', async () => {
+    expect(existsSync(model), `${model} is missing: run npm run build first`).toBe(true);
     const r = await SerialRecognizer.load(model);
     const blank: LineImage = {
       width: 288,

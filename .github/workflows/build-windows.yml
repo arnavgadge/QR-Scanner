@@ -93,25 +93,58 @@ jobs:
         working-directory: apps/desktop
         run: npm run typecheck
 
-      - name: Tests (inside Electron's runtime)
-        working-directory: apps/desktop
-        run: npm test
-
-      - name: Build and check the bundle
+      # The build copies the camera model into build/ocr (and checks dict.txt), so the tests below
+      # include the real-model test; VICIMUS_REQUIRE_MODEL_TEST makes it fail instead of skipping.
+      - name: Build (places the camera model in build/ocr)
         working-directory: apps/desktop
         run: |
           npm run build
           if ($LASTEXITCODE -ne 0) { throw 'build failed' }
-          npm run verify:bundle
-          if ($LASTEXITCODE -ne 0) { throw 'bundle check failed' }
+          foreach ($f in 'build/ocr/rec.onnx', 'build/ocr/dict.txt') {
+            if (-not (Test-Path $f)) { throw "$f is missing after the build" }
+          }
+
+      - name: Tests (inside Electron's runtime, with the real model)
+        working-directory: apps/desktop
+        env:
+          VICIMUS_REQUIRE_MODEL_TEST: '1'
+        run: npm test
+
+      - name: Check the bundle
+        working-directory: apps/desktop
+        run: npm run verify:bundle
+
+      # The camera reader (onnxruntime) needs the Visual C++ 2015-2022 runtime. The installer embeds
+      # Microsoft's current redistributable and installs it silently (build-resources/installer.nsh).
+      # Not pinned by hash (Microsoft updates it); instead it must carry a valid Authenticode
+      # signature from Microsoft Corporation, or the build stops.
+      - name: Visual C++ runtime (download and verify Microsoft's signature)
+        working-directory: apps/desktop
+        run: |
+          New-Item -ItemType Directory -Force redist | Out-Null
+          $file = 'redist/vc_redist.x64.exe'
+          Invoke-WebRequest -Uri 'https://aka.ms/vs/17/release/vc_redist.x64.exe' -OutFile $file -MaximumRetryCount 3 -RetryIntervalSec 10
+          $sig = Get-AuthenticodeSignature $file
+          if ($sig.Status -ne 'Valid') {
+            throw "vc_redist.x64.exe signature is not valid: $($sig.Status) $($sig.StatusMessage)"
+          }
+          $subject = $sig.SignerCertificate.Subject
+          if ($subject -notmatch '(^|,\s*)CN=Microsoft Corporation(,|$)' -or $subject -notmatch '(^|,\s*)O=Microsoft Corporation(,|$)') {
+            throw "vc_redist.x64.exe is not signed by Microsoft Corporation: $subject"
+          }
+          $item = Get-Item $file
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+          Write-Host "vc_redist.x64.exe $($item.VersionInfo.ProductVersion), $($item.Length) bytes, SHA-256 $hash"
+          Write-Host "signed by: $subject"
+          "### Visual C++ runtime`n`nvc_redist.x64.exe $($item.VersionInfo.ProductVersion), $($item.Length) bytes, SHA-256 ``$hash``, signed by $subject`n" >> $env:GITHUB_STEP_SUMMARY
 
       - name: Make the installer
         working-directory: apps/desktop
         run: npx electron-builder --win nsis --x64 --publish never
 
-      # Information only: which DLLs the native modules need. A Visual C++ runtime DLL here
-      # (VCRUNTIME140*.dll, MSVCP140*.dll) must be present on the client's PC: windows-latest has
-      # it, a clean Windows may not. See docs/RELEASE.md, "Clean machine check".
+      # Information only: which DLLs the native modules need. Visual C++ runtime DLLs here
+      # (VCRUNTIME140*.dll, MSVCP140*.dll) are expected for onnxruntime: the installer installs the
+      # runtime (step above). Anything else new would need a look before release.
       - name: Report native module DLL dependencies
         continue-on-error: true
         working-directory: apps/desktop/dist/win-unpacked

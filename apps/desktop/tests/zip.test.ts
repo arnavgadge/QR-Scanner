@@ -104,6 +104,18 @@ describe('diagnostics zip', () => {
     expect(files.get('stations.json')!.toString()).not.toContain('Ravi');
   });
 
+  it("adds the installer's log when there is one", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vicimus-diag-'));
+    const installerLog = join(dir, 'installer.log');
+    const input = { logsDir: dir, info: {}, stations: [], counts: {} };
+    expect(diagnosticsEntries({ ...input, installerLog }).map((e) => e.name)).not.toContain(
+      'installer.log',
+    );
+    writeFileSync(installerLog, 'Visual C++ runtime: installed (exit code 0)\r\n');
+    const files = unzip(diagnosticsZip({ ...input, installerLog }));
+    expect(files.get('installer.log')!.toString()).toContain('exit code 0');
+  });
+
   it('records why stations or counts are missing instead of failing', () => {
     const entries = diagnosticsEntries({
       logsDir: mkdtempSync(join(tmpdir(), 'vicimus-diag-')),

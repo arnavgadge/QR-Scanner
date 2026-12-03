@@ -1,12 +1,12 @@
 /**
  * "Export diagnostics" (Admin › Stations): one zip on the Desktop to send with a bug report.
  *
- * Contains: the log files, info.json (app/Windows version, mode, role), stations.json (paired
+ * Contains: the log files, the installer's log (installer.log: Visual C++ runtime result), info.json (app/Windows version, mode, role), stations.json (paired
  * computers: name, app version, last seen) and counts.json (rows per database table).
  * Never contains: the database, any serial or record, the camera-debug pictures, config.json
  * (credentials), certificates, passwords or codes. Logs are already redacted (logFile.ts).
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PairedNode } from '../../../web/src/desktop/protocol';
 import { logFiles } from './logFile';
@@ -14,6 +14,8 @@ import { zip, type ZipEntry } from './zip';
 
 export interface DiagnosticsInput {
   logsDir: string;
+  /** The installer's log next to the installed app (absent in development). */
+  installerLog?: string;
   info: Record<string, unknown>;
   /** `{ error }` when they could not be read (e.g. the main computer is unreachable). */
   stations: PairedNode[] | { error: string };
@@ -37,6 +39,9 @@ export function diagnosticsEntries(input: DiagnosticsInput): ZipEntry[] {
     name: `logs/${name}`,
     data: readFileSync(join(input.logsDir, name)),
   }));
+  if (input.installerLog && existsSync(input.installerLog)) {
+    entries.push({ name: 'installer.log', data: readFileSync(input.installerLog) });
+  }
   entries.push(
     { name: 'info.json', data: json(input.info) },
     {

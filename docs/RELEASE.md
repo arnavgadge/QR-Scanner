@@ -69,8 +69,10 @@ per line: the build fails on anything else.
 
    The workflow fails at once if the tag and `package.json` disagree.
 4. **Wait for the run** (GitHub › Actions › *Build Windows installer*, about 15–25 minutes). The
-   run's summary shows the installer's SHA-256. The *Report native module DLL dependencies* step
-   shows whether a native module needs the Visual C++ runtime (see the clean machine check below).
+   run's summary shows the installer's SHA-256 and the Visual C++ runtime that was embedded
+   (version, SHA-256, signer). The *Report native module DLL dependencies* step lists the DLLs
+   each native module needs: onnxruntime's Visual C++ DLLs are expected (the installer installs
+   the runtime); anything else new needs a look before release.
 5. **Download the artifact** `VICIMUS-Serial-Station-1.0.1-windows` from the run page (or
    `gh run download <run-id>`) and unzip it. It contains:
    - `VICIMUS-Serial-Station-Setup-1.0.1.exe`
@@ -106,7 +108,8 @@ are not for clients.
 
 Use **two Windows 10/11 machines (or VMs) on the same network**: one main computer and one
 station. They must be clean: no Node, no Visual Studio, no developer tools, and **no
-"Microsoft Visual C++ Redistributable"** under Settings › Apps. Install only the CI-built
+"Microsoft Visual C++ Redistributable"** under Settings › Apps (the installer must add it itself:
+that is what check 12 proves). Install only the CI-built
 installer, following [INSTALL.md](INSTALL.md) exactly as the client would.
 
 Record the results:
@@ -124,8 +127,8 @@ Record the results:
 | 9 | **Register a serial** on the station: shown as new | — | |
 | 10 | **Scan the same serial again: the duplicate is caught** | — | |
 | 11 | **A label prints** on the station's printer | — | |
-| 12 | Camera OCR: "Scan with camera" reads a serial (the model loads) | | |
-| 13 | Admin › Stations › This computer › **Export diagnostics**: the zip appears on the Desktop; **open it in Windows Explorer** (double-click). It holds `logs\app.log`, `info.json`, `stations.json`, `counts.json`, and no `serials.db` and no serials | | |
+| 12 | Camera OCR: "Scan with camera" reads a serial, **and** `%APPDATA%\VICIMUS Serial Station\logs\app.log` has no `the camera model could not be loaded` line. Also: Settings › Apps lists "Microsoft Visual C++ 2015-2022 Redistributable (x64)", and `C:\Program Files\VICIMUS Serial Station\installer.log` says the runtime was installed (exit code 0, 1638 or 3010) | | |
+| 13 | Admin › Stations › This computer › **Export diagnostics**: the zip appears on the Desktop; **open it in Windows Explorer** (double-click). It holds `logs\app.log`, `installer.log`, `info.json`, `stations.json`, `counts.json`, and no `serials.db` and no serials | | |
 | 14 | Version shown at the bottom of the admin pages | | |
 | 15 | Set the network to **Public**, restart the app: the red banner names the network; set it back to Private: the banner goes within 5 minutes | | |
 | 16 | Main: restart Windows: the app starts in the tray by itself (Start with Windows) | | — |
@@ -134,8 +137,15 @@ Record the results:
 | 19 | **Uninstall:** the firewall rules are gone; `%APPDATA%\VICIMUS Serial Station` is still there | | |
 | 20 | Reinstall after uninstalling: records and pairing still there | | |
 
-**If OCR fails on the clean machine (check 12):** open `%APPDATA%\VICIMUS Serial Station\logs\app.log`
-and find the line `the camera model could not be loaded`. It usually names a missing DLL (for
-example `VCRUNTIME140.dll` or `MSVCP140.dll`). Compare it with the CI step *Report native module
-DLL dependencies*. Report the missing DLL. **Don't bundle the Visual C++ Redistributable** (or its
-DLLs) without deciding that first.
+**The Visual C++ runtime.** onnxruntime (the camera reader) needs the Visual C++ 2015–2022 runtime
+(`MSVCP140*.dll`, `VCRUNTIME140*.dll`). CI downloads Microsoft's current `vc_redist.x64.exe`
+(https://aka.ms/vs/17/release/vc_redist.x64.exe), checks that its Authenticode signature is valid
+and from Microsoft Corporation (it is not pinned by hash: Microsoft updates it), and embeds it in
+the installer, which runs it with `/install /quiet /norestart`. Exit codes 0, 1638 (same or newer
+already installed) and 3010 (restart needed) count as success. Any other result does not stop the
+install (everything but the camera works); it is written to `installer.log` in the install folder,
+which the diagnostics zip includes, with Microsoft's own log in the installing user's `%TEMP%`
+(`vicimus_vc_redist*.log`).
+
+**If OCR fails on the clean machine (check 12):** check `installer.log`, then find the line
+`the camera model could not be loaded` in `app.log`: it usually names the missing DLL.

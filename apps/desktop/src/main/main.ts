@@ -9,7 +9,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import { hostname, release, version as osVersion } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, session, Tray } from 'electron';
 import { msg } from '../../../web/src/i18n/core';
 import type { DesktopEvent } from '../../../web/src/desktop/bridge';
@@ -161,6 +161,8 @@ async function exportDiagnostics(
     const zipped = diagnosticsZip(
       {
         logsDir,
+        // Written by the installer (build-resources/installer.nsh) next to the installed .exe.
+        installerLog: app.isPackaged ? join(dirname(process.execPath), 'installer.log') : undefined,
         info: {
           exportedAt: now.toISOString(),
           appVersion: app.getVersion(),

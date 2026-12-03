@@ -14,7 +14,9 @@ Daily requirement: all computers on the same office Wi-Fi, and the main computer
 1. Run `VICIMUS-Serial-Station-Setup-<version>.exe` on every computer (Windows 10/11, x64); the
    client-facing steps are in [docs/INSTALL.md](../../docs/INSTALL.md). It asks for administrator
    permission once, because it adds two Windows Firewall rules for the app, on Private and Domain
-   networks only: TCP 47820 (the main computer's server) and UDP 5353 (mDNS discovery). It does
+   networks only: TCP 47820 (the main computer's server) and UDP 5353 (mDNS discovery), and it
+   installs the Microsoft Visual C++ runtime the camera reader needs (embedded `vc_redist.x64.exe`,
+   run silently; a failure is logged to `installer.log` and doesn't stop the install). It does
    not change the network's category: if Windows marked the Wi-Fi **Public**, the admin pages show
    a message naming the network and how to set it to Private (Public blocks discovery).
 2. First start asks: **Main computer** or **Station**.
@@ -160,7 +162,7 @@ npm run dist:win         # builds, checks the bundle, makes dist/VICIMUS-Serial-
 pairing events (never the code), print failures, camera model load failures and backup copying
 errors are logged; passwords, pairing codes, recovery codes, tokens and serials never are (and a
 redaction pass masks anything secret-looking). **Admin › Stations › This computer › Export
-diagnostics** saves one zip on the Desktop with the logs, app/Windows version, mode, station list
+diagnostics** saves one zip on the Desktop with the logs, the installer's log, app/Windows version, mode, station list
 and rows per database table: never the database or any serial. The app version is shown at the
 bottom of every admin page.
 
