@@ -28,6 +28,11 @@ export interface DesktopInfo {
    */
   role: 'main' | 'retired' | 'backup' | 'station' | null;
   term: number;
+  /**
+   * Connected networks Windows marks as Public (their names): the firewall rules don't apply
+   * there, so stations and the main computer can't find each other. Empty when all is well.
+   */
+  publicNetworks: string[];
   /** On the backup: its copy of the data. */
   backupCopy: {
     receiving: boolean;
@@ -150,6 +155,13 @@ export interface DesktopBridge {
    * review (see the camera-debug folder).
    */
   readSerial(image: SerialLineImage, line?: 1 | 2, context?: string): Promise<ReadSerialResult>;
+
+  // ---- this computer (administrators only; refused without an admin sign-in) ----
+  /** Main computer / backup: start quietly with Windows (on by default). null elsewhere. */
+  getStartWithWindows(): Promise<boolean | null>;
+  setStartWithWindows(on: boolean): Promise<WireResult<null>>;
+  /** Saves a diagnostics zip on the Desktop; returns its file name. */
+  exportDiagnostics(): Promise<WireResult<{ fileName: string; path: string }>>;
 }
 
 declare global {

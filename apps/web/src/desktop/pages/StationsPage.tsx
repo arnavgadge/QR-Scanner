@@ -68,6 +68,8 @@ export default function StationsPage() {
 
       <AdminIdle />
 
+      {info && <ThisComputer />}
+
       {info && (
         <details
           className="rounded-lg border border-line bg-surface p-3"
@@ -376,6 +378,94 @@ function AdminIdle() {
         </p>
       )}
     </div>
+  );
+}
+
+/** Admin: this computer's own settings: start with Windows, and the diagnostics export. */
+function ThisComputer() {
+  const { t, text } = useI18n();
+  const bridge = desktopBridge()!;
+  /** null: not the main computer or the backup (the setting does not apply). */
+  const [startWithWindows, setStartWithWindows] = useState<boolean | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: Text } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void bridge
+      .getStartWithWindows()
+      .then(setStartWithWindows)
+      .catch(() => undefined);
+  }, [bridge]);
+
+  const toggle = async (on: boolean) => {
+    const r = await bridge.setStartWithWindows(on);
+    if (r.ok) {
+      setStartWithWindows(on);
+      setMessage({ ok: true, text: msg('stations.saved') });
+    } else {
+      setMessage({ ok: false, text: r.error.msg ?? msg('errors.generic') });
+    }
+  };
+  const exportDiagnostics = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const r = await bridge.exportDiagnostics();
+      setMessage(
+        r.ok
+          ? { ok: true, text: msg('stations.diagnosticsSaved', { name: r.data.fileName }) }
+          : { ok: false, text: r.error.msg ?? msg('errors.generic') },
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section
+      aria-labelledby="this-computer-title"
+      className="space-y-3 rounded-lg border border-line bg-surface p-4"
+      data-testid="stations-this-computer"
+    >
+      <h2 id="this-computer-title" className="text-xl font-bold">
+        {t('stations.thisComputer')}
+      </h2>
+      {startWithWindows !== null && (
+        <label className="flex max-w-2xl items-start gap-3">
+          <input
+            type="checkbox"
+            className="mt-1 h-5 w-5"
+            checked={startWithWindows}
+            onChange={(e) => void toggle(e.target.checked)}
+            data-testid="start-with-windows"
+          />
+          <span>
+            <span className="font-semibold">{t('stations.startWithWindows')}</span>
+            <span className="block text-sm text-ink-muted">
+              {t('stations.startWithWindowsHelp')}
+            </span>
+          </span>
+        </label>
+      )}
+      <div className="flex max-w-2xl flex-wrap items-center gap-3">
+        <Button
+          variant="secondary"
+          onClick={() => void exportDiagnostics()}
+          disabled={busy}
+          data-testid="export-diagnostics"
+        >
+          {t('stations.exportDiagnostics')}
+        </Button>
+        <p className="text-sm text-ink-muted">{t('stations.exportDiagnosticsHelp')}</p>
+      </div>
+      {message && (
+        <p
+          role={message.ok ? 'status' : 'alert'}
+          className={message.ok ? 'break-all text-success' : 'font-semibold text-danger'}
+        >
+          {text(message.text)}
+        </p>
+      )}
+    </section>
   );
 }
 

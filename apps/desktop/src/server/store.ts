@@ -215,6 +215,8 @@ export interface Store {
   countDuplicatesBetween(start: string, end: string): Promise<number>;
   countCompanies(activeOnly: boolean): Promise<number>;
   countActiveOperators(): Promise<number>;
+  /** Rows per table (diagnostics). */
+  tableCounts(): Promise<Record<string, number>>;
 
   // audit
   addImportHistory(e: Omit<ImportHistoryEntry, 'id'>): Promise<void>;
@@ -1218,6 +1220,15 @@ export class SqliteStore implements Store {
   }
 
   // ---- counts ----
+  async tableCounts() {
+    const tables = this.all(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+    ).map((r) => String(r.name));
+    // Table names come from the database itself, quoted as identifiers.
+    return Object.fromEntries(
+      tables.map((t) => [t, this.count(`SELECT COUNT(*) AS n FROM "${t.replace(/"/g, '""')}"`)]),
+    );
+  }
   async countSerials() {
     return this.count('SELECT COUNT(*) AS n FROM serials');
   }

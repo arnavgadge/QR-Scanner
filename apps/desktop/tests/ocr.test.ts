@@ -1,10 +1,12 @@
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   BadImageError,
   CHARSET,
   ctcDecode,
+  dictionaryMatches,
   MODEL_HEIGHT,
   MODEL_WIDTH,
   prepareInput,
@@ -381,5 +383,31 @@ describe.skipIf(!existsSync(model))('bundled model', () => {
     const reading = await r.read(blank);
     expect(typeof reading.text).toBe('string');
     expect(reading.confidence).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("the model's character list (dict.txt)", () => {
+  const dict = [...CHARSET].join('\n') + '\n';
+
+  it('accepts the training dict, with or without a final newline or CRLF', () => {
+    expect(dictionaryMatches(dict)).toBe(true);
+    expect(dictionaryMatches(dict.trimEnd())).toBe(true);
+    expect(dictionaryMatches(dict.replace(/\n/g, '\r\n'))).toBe(true);
+  });
+
+  it('refuses another alphabet, order or an extra character', () => {
+    expect(dictionaryMatches([...CHARSET].reverse().join('\n'))).toBe(false);
+    expect(dictionaryMatches(dict + ' \n')).toBe(false);
+    expect(dictionaryMatches(dict.replace('\nZ\n', '\n'))).toBe(false);
+    expect(dictionaryMatches(CHARSET)).toBe(false); // not one per line
+  });
+
+  it('a model whose dict.txt is missing or different does not load', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vicimus-dict-'));
+    const model = join(dir, 'rec.onnx');
+    writeFileSync(model, 'not a model');
+    await expect(SerialRecognizer.load(model)).rejects.toThrow(/character list is missing/);
+    writeFileSync(join(dir, 'dict.txt'), 'A\nB\n');
+    await expect(SerialRecognizer.load(model)).rejects.toThrow(/does not match/);
   });
 });

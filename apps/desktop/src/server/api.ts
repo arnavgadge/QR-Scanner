@@ -714,6 +714,7 @@ export function createHandlers(deps: ApiDeps): Handlers {
       return null;
     },
     'settings.get': async () => ({ adminIdleMinutes: await adminIdleMinutes(store) }),
+    'diagnostics.counts': () => store.tableCounts(),
     'settings.set': async ({ adminIdleMinutes: minutes }) => {
       const m = Number(minutes);
       if (!(Number.isInteger(m) && m >= 1 && m <= MAX_ADMIN_IDLE_MINUTES)) {

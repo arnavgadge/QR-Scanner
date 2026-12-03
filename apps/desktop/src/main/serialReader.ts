@@ -10,6 +10,7 @@ import { describeError, logger } from '../log';
 import {
   BadImageError,
   checkLineImage,
+  dictionaryPathFor,
   SerialRecognizer,
   type LineImage,
   type SerialReading,
@@ -18,6 +19,7 @@ import {
 /**
  * Installed: <resources>/ocr/rec.onnx (electron-builder extraResources; a native library cannot
  * read from inside the asar archive). Development: build/ocr/rec.onnx, copied by `npm run build`.
+ * Its character list dict.txt sits next to it (checked when the model loads).
  */
 export const modelPath = () =>
   app.isPackaged
@@ -27,7 +29,9 @@ export const modelPath = () =>
 const log = logger('camera');
 let recognizer: Promise<SerialRecognizer> | undefined;
 
-export const cameraReaderAvailable = () => existsSync(modelPath());
+/** The model and its character list are both there (the list is checked when the model loads). */
+export const cameraReaderAvailable = () =>
+  existsSync(modelPath()) && existsSync(dictionaryPathFor(modelPath()));
 
 /** How many of the latest readings are kept for review (a picture and a note each). */
 const REVIEW_KEEP = 400;
@@ -88,14 +92,18 @@ export async function readSerial(
   }
   if (!cameraReaderAvailable()) return { ok: false, reason: 'model-missing' };
   try {
-    recognizer ??= SerialRecognizer.load(modelPath());
+    recognizer ??= SerialRecognizer.load(modelPath()).catch((e: unknown) => {
+      // Usually a missing DLL (onnxruntime needs the Visual C++ runtime) or a bad model file.
+      log.error(`the camera model could not be loaded from ${modelPath()}: ${describeError(e)}`);
+      throw e;
+    });
     const r = await recognizer;
     const reading = await r.read(image, line);
     keepForReview(image, reading, context);
     return { ok: true, ...reading };
   } catch (e) {
     recognizer = undefined; // try loading again next time
-    log.error(`reading failed: ${describeError(e)}`);
+    log.error(`camera reading failed: ${describeError(e)}`);
     return { ok: false, reason: 'failed' };
   }
 }

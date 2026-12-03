@@ -24,6 +24,10 @@ import type {
   PairStartResponse,
   PairingStatus,
 } from '../../../web/src/desktop/protocol';
+import { logger } from '../log';
+
+// Pairing events are logged (for bug reports); the code itself never is.
+const log = logger('pairing');
 
 export const CODE_LIFETIME_MS = 30_000;
 export const MAX_WRONG_CODES = 5;
@@ -129,6 +133,7 @@ export class PairingManager {
     const session = this.sessions.get(req.sessionId);
     this.sessions.delete(req.sessionId); // one proof per session
     if (!session || this.deps.now() - session.startedAt > SESSION_MS) {
+      log.warn('a station tried to pair with an expired pairing session');
       throw new AppError('invalid-data', msg('pairing.expired'));
     }
     try {
@@ -147,6 +152,9 @@ export class PairingManager {
     const K = session.srp.computeK();
     const M2 = session.srp.computeM2();
     const created = await this.deps.createStation(name, req.appVersion);
+    log.info(
+      `station ${created.nodeId.slice(0, 8)} paired (app version ${String(req.appVersion).slice(0, 20)})`,
+    );
     const secret: PairSecret = {
       nodeId: created.nodeId,
       nodeToken: created.nodeToken,
@@ -176,7 +184,9 @@ export class PairingManager {
 
   private wrongCode() {
     this.wrong += 1;
+    log.warn(`a station sent a wrong pairing code (${this.wrong} of ${MAX_WRONG_CODES})`);
     if (this.wrong >= MAX_WRONG_CODES) {
+      log.warn(`too many wrong pairing codes: pairing locked for ${LOCKOUT_MS / 60_000} minutes`);
       this.wrong = 0;
       this.lockedUntil = this.deps.now() + LOCKOUT_MS;
       this.sessions.clear();

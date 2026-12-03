@@ -1,0 +1,154 @@
+# Builds the Windows installer of the desktop app (VICIMUS Serial Station) on a real Windows
+# machine, so native modules match Windows and the Electron version, and the .exe gets its icon,
+# product name and version embedded. Only installers built here are given to clients
+# (docs/RELEASE.md).
+#
+# Runs on a v* tag (a release) or by hand (Actions › Build Windows installer › Run workflow).
+# Output: workflow artifact with VICIMUS-Serial-Station-Setup-<version>.exe and its .sha256.
+#
+# Code signing: not configured yet. electron-builder skips signing when no certificate is given
+# (no CSC_LINK / WIN_CSC_LINK), so the installer is unsigned and SmartScreen warns on first run.
+
+name: Build Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read # checkout, and downloading the model from this repo's release
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The camera reader's model is not in git: it is an asset of this repo's release MODEL_TAG
+  # (rec.onnx + dict.txt), both pinned by SHA-256 so a replaced file can't slip into an installer.
+  # Round 2, epoch 9 (weights identical to epoch_09.pdparams; verified by Arnav).
+  MODEL_TAG: model-run2-epoch09
+  MODEL_SHA256: 1fb32512b1d0580f8ebb60d63387759f8478b48726ddc97086cc852c5308b34e
+  DICT_SHA256: 028ef7dd82cc5ef6be06cb21de805e589193fd11f0bb86ab90a2bd76aa83500d
+  # No certificate picked up from the runner's store by accident.
+  CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: |
+            apps/web/package-lock.json
+            apps/desktop/package-lock.json
+
+      - name: Read the app version (and check it matches the tag)
+        id: version
+        run: |
+          $v = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+          "version=$v" >> $env:GITHUB_OUTPUT
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$v") {
+            throw "Tag $env:GITHUB_REF_NAME does not match apps/desktop/package.json version $v (expected tag v$v)"
+          }
+          Write-Host "Building version $v"
+
+      - name: Install the page's dependencies (apps/web)
+        working-directory: apps/web
+        run: npm ci
+
+      - name: Install the desktop app's dependencies (apps/desktop)
+        working-directory: apps/desktop
+        run: npm ci
+
+      - name: Download the camera model
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:MODEL_TAG --repo $env:GITHUB_REPOSITORY --pattern rec.onnx --pattern dict.txt --dir ml-model
+          if ($LASTEXITCODE -ne 0) { throw "Could not download rec.onnx and dict.txt from release $env:MODEL_TAG" }
+          $pinned = @{ 'rec.onnx' = $env:MODEL_SHA256; 'dict.txt' = $env:DICT_SHA256 }
+          foreach ($file in $pinned.Keys) {
+            $hash = (Get-FileHash "ml-model/$file" -Algorithm SHA256).Hash
+            if ($hash -ne $pinned[$file]) {
+              throw "$file SHA-256 is $hash, expected $($pinned[$file]) (release $env:MODEL_TAG)"
+            }
+            Write-Host "Model OK: $file $hash"
+          }
+          "VICIMUS_OCR_MODEL=$((Resolve-Path ml-model).Path)" >> $env:GITHUB_ENV
+
+      - name: Rebuild native modules for Electron
+        working-directory: apps/desktop
+        run: npm run rebuild:native
+
+      - name: Typecheck
+        working-directory: apps/desktop
+        run: npm run typecheck
+
+      - name: Tests (inside Electron's runtime)
+        working-directory: apps/desktop
+        run: npm test
+
+      - name: Build and check the bundle
+        working-directory: apps/desktop
+        run: |
+          npm run build
+          if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+          npm run verify:bundle
+          if ($LASTEXITCODE -ne 0) { throw 'bundle check failed' }
+
+      - name: Make the installer
+        working-directory: apps/desktop
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      # Information only: which DLLs the native modules need. A Visual C++ runtime DLL here
+      # (VCRUNTIME140*.dll, MSVCP140*.dll) must be present on the client's PC: windows-latest has
+      # it, a clean Windows may not. See docs/RELEASE.md, "Clean machine check".
+      - name: Report native module DLL dependencies
+        continue-on-error: true
+        working-directory: apps/desktop/dist/win-unpacked
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -products * -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          if (-not $dumpbin) { Write-Warning 'dumpbin not found'; exit 0 }
+          $files = Get-ChildItem resources -Recurse -Include *.node, *.dll
+          foreach ($f in $files) {
+            $deps = & $dumpbin /nologo /dependents $f.FullName |
+              Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() }
+            $vc = $deps | Where-Object { $_ -match '^(vcruntime|msvcp|concrt|vcomp)' }
+            Write-Host "$($f.FullName.Substring((Get-Location).Path.Length + 1))"
+            Write-Host "    needs: $($deps -join ', ')"
+            if ($vc) {
+              Write-Host "::warning file=$($f.Name)::needs the Visual C++ runtime: $($vc -join ', ')"
+              "- ``$($f.Name)`` needs **$($vc -join ', ')**" >> $env:GITHUB_STEP_SUMMARY
+            }
+          }
+
+      - name: SHA-256 checksum
+        id: checksum
+        working-directory: apps/desktop/dist
+        run: |
+          $name = 'VICIMUS-Serial-Station-Setup-${{ steps.version.outputs.version }}.exe'
+          if (-not (Test-Path $name)) { throw "$name was not built" }
+          $hash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
+          # sha256sum format: "<hash>  <file name>", one line.
+          [IO.File]::WriteAllText("$PWD\$name.sha256", "$hash  $name`n")
+          "### Installer`n`n``$name```n`nSHA-256: ``$hash``" >> $env:GITHUB_STEP_SUMMARY
+          Write-Host "$hash  $name"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: VICIMUS-Serial-Station-${{ steps.version.outputs.version }}-windows
+          path: |
+            apps/desktop/dist/VICIMUS-Serial-Station-Setup-${{ steps.version.outputs.version }}.exe
+            apps/desktop/dist/VICIMUS-Serial-Station-Setup-${{ steps.version.outputs.version }}.exe.sha256
+          if-no-files-found: error
+          retention-days: 30

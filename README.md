@@ -93,7 +93,7 @@ cd apps/desktop
 npm install
 npm start              # builds and opens the app (first run: choose main computer or station)
 npm test               # tests inside Electron's runtime (npm test -- --node: plain Node)
-npm run dist:win       # Windows installer in apps/desktop/dist/
+npm run dist:win       # local check only: client installers come from CI (docs/RELEASE.md)
 ```
 
 **Android scanner (shelved)**

@@ -12,6 +12,12 @@ const BRAND = 'Windals';
 /** Desktop: backup offline / choose a new backup / registering paused (not in the web build). */
 const ClusterBanner =
   import.meta.env.MODE === 'desktop' ? lazy(() => import('../desktop/ClusterBanner')) : null;
+/** Desktop: Windows marks the network Public (computers can't find each other). */
+const NetworkBanner =
+  import.meta.env.MODE === 'desktop' ? lazy(() => import('../desktop/NetworkBanner')) : null;
+/** Desktop: the app version, for support. */
+const AppVersionFooter =
+  import.meta.env.MODE === 'desktop' ? lazy(() => import('../desktop/AppVersionFooter')) : null;
 
 const items: { to: string; label: MessageKey; end?: boolean }[] = [
   { to: '/admin', label: 'nav.adminDashboard', end: true },
@@ -93,12 +99,22 @@ export function AdminLayout() {
       </aside>
       <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 py-6">
         <ConnectionBanner />
+        {NetworkBanner && (
+          <Suspense fallback={null}>
+            <NetworkBanner />
+          </Suspense>
+        )}
         {ClusterBanner && (
           <Suspense fallback={null}>
             <ClusterBanner />
           </Suspense>
         )}
         <Outlet />
+        {AppVersionFooter && (
+          <Suspense fallback={null}>
+            <AppVersionFooter />
+          </Suspense>
+        )}
       </main>
     </div>
   );

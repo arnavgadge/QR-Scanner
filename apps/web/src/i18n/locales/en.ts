@@ -733,6 +733,19 @@ export const en = {
     'This station is already set up. An administrator can change its name on the Stations page.',
   'stations.adminIdle': 'Sign administrators out after inactivity (minutes)',
   'stations.adminIdleInvalid': 'Choose a whole number of minutes from 1 to {max}.',
+  'stations.thisComputer': 'This computer',
+  'stations.startWithWindows': 'Start with Windows',
+  'stations.startWithWindowsHelp':
+    'Recommended. The app starts quietly in the system tray when this Windows account signs in, so stations can always reach it.',
+  'stations.exportDiagnostics': 'Export diagnostics',
+  'stations.exportDiagnosticsHelp':
+    'Saves one zip file on the Desktop to send to support: log files, app and Windows version, stations and record counts. No serials, no passwords.',
+  'stations.diagnosticsSaved': 'Saved on the Desktop: {name}',
+  'network.publicServer':
+    'Windows says the network "{name}" is Public, so stations won\'t find this PC. Open Windows Settings › Network & internet › Wi-Fi (or Ethernet) › {name}, and choose "Private network".',
+  'network.publicStation':
+    'Windows says the network "{name}" is Public, so this station can\'t find the main computer. Open Windows Settings › Network & internet › Wi-Fi (or Ethernet) › {name}, and choose "Private network".',
+  'app.versionFooter': 'VICIMUS Serial Station {version}',
   'stations.operator': 'Usual operator',
   'stations.updated': '{name} was saved.',
   'stations.notSetUp': 'not set up yet',

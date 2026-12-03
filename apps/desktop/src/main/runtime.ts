@@ -123,6 +123,8 @@ export class Runtime {
   private readonly found = new Map<string, FoundServer>();
   private readonly attempts = new Attempts();
   private busy = false;
+  /** Connected networks Windows marks as Public (see network.ts). */
+  private publicNetworks: string[] = [];
   /** Main computer: looks for a promoted backup (a newer main computer) on the network. */
   private probe: { link: ServerLink; cert: string } | null = null;
   private probeTimer: NodeJS.Timeout | null = null;
@@ -136,8 +138,14 @@ export class Runtime {
   }
 
   private save() {
-    // The printer choice is saved by the window (main.ts) directly: keep what is on disk.
-    this.deps.saveConfig({ ...this.config, printer: this.deps.loadConfig().printer });
+    // The printer and "Start with Windows" are saved by main.ts directly: keep what is on disk.
+    const disk = this.deps.loadConfig();
+    const { startWithWindows } = disk;
+    this.deps.saveConfig({
+      ...this.config,
+      printer: disk.printer,
+      ...(startWithWindows === undefined ? {} : { startWithWindows }),
+    });
   }
 
   private credentials() {
@@ -256,6 +264,7 @@ export class Runtime {
       lanAddresses: this.config.mode === 'server' ? lanAddresses() : [],
       dbFile: this.server?.dbFile ?? null,
       role: this.role(),
+      publicNetworks: this.publicNetworks,
       term: this.server?.cluster.term() ?? this.link?.term ?? this.config.station?.term ?? 1,
       backupCopy:
         this.config.mode === 'node' && this.config.backup
@@ -269,6 +278,20 @@ export class Runtime {
             }
           : null,
     };
+  }
+
+  /** From the Windows network check (main.ts); tells the page when it changes. */
+  setPublicNetworks(names: string[]): void {
+    if (names.join('\n') === this.publicNetworks.join('\n')) return;
+    if (names.length > 0) {
+      log.warn(
+        `network marked Public by Windows: ${names.join(', ')} (computers can't find each other)`,
+      );
+    } else if (this.publicNetworks.length > 0) {
+      log.info('no Public network any more');
+    }
+    this.publicNetworks = names;
+    this.emit({ type: 'cluster' });
   }
 
   signedIn(): SignedIn | null {

@@ -27,6 +27,7 @@ for (const f of files) {
     findings.push(`remote CSS ${m[1]} in ${f}`);
 }
 if (!existsSync('build/ocr/rec.onnx')) findings.push('camera model build/ocr/rec.onnx is missing');
+if (!existsSync('build/ocr/dict.txt')) findings.push('camera model build/ocr/dict.txt is missing');
 if (findings.length) {
   console.error('Desktop bundle check FAILED:\n' + findings.join('\n'));
   process.exit(1);

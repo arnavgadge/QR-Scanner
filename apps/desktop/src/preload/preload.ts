@@ -31,6 +31,9 @@ const bridge: DesktopBridge = {
   printLabel: (sizeMm) => invoke('printLabel', sizeMm),
   cameraReaderAvailable: () => invoke('cameraReaderAvailable'),
   readSerial: (image, line, context) => invoke('readSerial', image, line, context),
+  getStartWithWindows: () => invoke('getStartWithWindows'),
+  setStartWithWindows: (on) => invoke('setStartWithWindows', on),
+  exportDiagnostics: () => invoke('exportDiagnostics'),
 };
 
 contextBridge.exposeInMainWorld('desktop', bridge);

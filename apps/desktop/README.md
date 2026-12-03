@@ -11,14 +11,16 @@ Daily requirement: all computers on the same office Wi-Fi, and the main computer
 
 ## Install and first start
 
-1. Run `VICIMUS-Serial-Station-Setup-<version>.exe` on every computer (Windows 10/11, x64). It asks
-   for administrator permission once, because it:
-   - adds a Windows Firewall rule for the app (private and domain networks), and
-   - changes the networks the computer is connected to **right now** from Public to Private if
-     Windows marked them Public (Public blocks discovery between the computers).
+1. Run `VICIMUS-Serial-Station-Setup-<version>.exe` on every computer (Windows 10/11, x64); the
+   client-facing steps are in [docs/INSTALL.md](../../docs/INSTALL.md). It asks for administrator
+   permission once, because it adds two Windows Firewall rules for the app, on Private and Domain
+   networks only: TCP 47820 (the main computer's server) and UDP 5353 (mDNS discovery). It does
+   not change the network's category: if Windows marked the Wi-Fi **Public**, the admin pages show
+   a message naming the network and how to set it to Private (Public blocks discovery).
 2. First start asks: **Main computer** or **Station**.
    - **Main computer** (choose on ONE computer only): create the administrator account. From then
      on it starts with Windows and keeps running in the system tray (closing the window hides it).
+     Starting with Windows can be turned off in **Admin › Stations › This computer**.
    - **Station**: it searches for the main computer. On the main computer, an administrator opens
      **Admin › Stations › Add station**, which shows a 6-digit code (changes every 30 s, works once).
      Type it on the station.
@@ -153,6 +155,15 @@ npm run dist:win         # builds, checks the bundle, makes dist/VICIMUS-Serial-
 
 `npm run verify:bundle` fails if Firebase or any remote asset ends up in the desktop build.
 
+**Log files and diagnostics.** Every log line also goes to
+`%APPDATA%\VICIMUS Serial Station\logs\app.log` (rotated at 5 MB, 5 files at most). Errors,
+pairing events (never the code), print failures, camera model load failures and backup copying
+errors are logged; passwords, pairing codes, recovery codes, tokens and serials never are (and a
+redaction pass masks anything secret-looking). **Admin › Stations › This computer › Export
+diagnostics** saves one zip on the Desktop with the logs, app/Windows version, mode, station list
+and rows per database table: never the database or any serial. The app version is shown at the
+bottom of every admin page.
+
 **Terminal log.** The app writes what it does to the terminal it was started from: the settings
 folder and profile, server startup (database file, certificate fingerprint and whether it was
 created/loaded/replaced, listening port, mDNS announcement and addresses, mDNS errors) and every
@@ -168,6 +179,15 @@ Running a main computer and a station on ONE PC (testing only): start the app tw
 profiles, e.g. `VICIMUS_PROFILE=server npm run start:built` and `VICIMUS_PROFILE=station1 npm run
 start:built` (PowerShell: `$env:VICIMUS_PROFILE="server"; npm run start:built`).
 
-Installers built on macOS are not code-signed and the `.exe` keeps Electron's default file icon
-(the shortcut/installer icon is set). Build on Windows with a code-signing certificate for
-distribution, otherwise Windows SmartScreen warns on first run.
+**Installers for clients are built only by CI** (`.github/workflows/build-windows.yml`, on Windows,
+with native modules rebuilt for Electron and the icon/name/version embedded in the `.exe`); see
+[docs/RELEASE.md](../../docs/RELEASE.md). `npm run dist:win` on macOS is for local checks only.
+There is no code-signing certificate yet, so SmartScreen warns on first run (docs/INSTALL.md
+explains it).
+
+The camera model is not in git: `npm run build` takes `rec.onnx` + `dict.txt` from
+`../../ml/models/run2_epoch09` or `VICIMUS_OCR_MODEL`, and fails if `dict.txt` doesn't match the
+app's characters. Installed, both are read from `resources\ocr`.
+
+Double-clicking the shortcut while the app is already running only brings its window to the
+front (single-instance lock): a second server never starts.

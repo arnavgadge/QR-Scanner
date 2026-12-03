@@ -24,6 +24,8 @@ export interface StoredConfig {
   printer: string | null;
   /** This station is the backup main computer (keeps a copy of all data in serverDataDir). */
   backup?: boolean;
+  /** Main computer / backup: start quietly with Windows. Missing = on (the default). */
+  startWithWindows?: boolean;
 }
 
 export const EMPTY_CONFIG: StoredConfig = {

@@ -13,12 +13,13 @@
     "start": "npm run build && node scripts/start.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node scripts/run-tests.mjs",
-    "dist:win": "npm run build && npm run verify:bundle && electron-builder --win nsis --x64",
+    "dist:win": "npm run build && npm run verify:bundle && electron-builder --win nsis --x64 --publish never",
     "postinstall": "node -e \"\"",
     "verify:bundle": "node scripts/verify-bundle.mjs",
     "start:built": "node scripts/start.mjs",
     "lint": "node ../web/node_modules/eslint/bin/eslint.js .",
-    "format:check": "node ../web/node_modules/prettier/bin/prettier.cjs --check src tests scripts"
+    "format:check": "node ../web/node_modules/prettier/bin/prettier.cjs --check src tests scripts",
+    "rebuild:native": "electron-rebuild -f -w better-sqlite3"
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",
@@ -29,6 +30,7 @@
     "ws": "^8.22.0"
   },
   "devDependencies": {
+    "@electron/rebuild": "^4.2.1",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.4",
     "@types/ws": "^8.18.2",
@@ -51,7 +53,10 @@
       "package.json",
       "!build/ocr/**",
       "!node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**",
-      "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**"
+      "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**",
+      "!node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*.node",
+      "!node_modules/better-sqlite3/prebuilds/win32-arm64.node",
+      "!node_modules/better-sqlite3/{deps,src}/**"
     ],
     "asarUnpack": [
       "**/*.node",
@@ -68,7 +73,7 @@
         }
       ],
       "icon": "build-resources/icon.png",
-      "signAndEditExecutable": false
+      "signAndEditExecutable": true
     },
     "nsis": {
       "oneClick": true,
@@ -79,7 +84,8 @@
       "createStartMenuShortcut": true,
       "shortcutName": "VICIMUS Serial Station",
       "include": "build-resources/installer.nsh",
-      "artifactName": "VICIMUS-Serial-Station-Setup-${version}.${ext}"
+      "artifactName": "VICIMUS-Serial-Station-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": false
     },
     "extraResources": [
       {
@@ -90,6 +96,14 @@
           "dict.txt"
         ]
       }
-    ]
+    ],
+    "publish": null
+  },
+  "allowScripts": {
+    "better-sqlite3@13.0.3": true,
+    "esbuild@0.28.2": true,
+    "onnxruntime-node@1.31.1": true,
+    "electron-winstaller@5.4.0": true,
+    "fsevents@2.3.3": true
   }
 }

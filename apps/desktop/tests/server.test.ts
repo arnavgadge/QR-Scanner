@@ -334,6 +334,15 @@ describe('admin pages need an administrator sign-in', () => {
     expect(await errorCode(a.link.call('me', {}, s))).toBe('session-expired');
   });
 
+  it('diagnostics: row counts per table, for administrators only (from a station too)', async () => {
+    expect(await errorCode(a.link.call('diagnostics.counts', {}))).not.toBe('ok');
+    const s = await loginAdmin(a.link);
+    const counts = await a.link.call('diagnostics.counts', {}, s);
+    expect(counts).toMatchObject({ users: expect.any(Number), nodes: expect.any(Number) });
+    expect(counts.users).toBeGreaterThanOrEqual(1);
+    expect(Object.values(counts).every((n) => Number.isInteger(n) && n >= 0)).toBe(true);
+  });
+
   it('deactivating an administrator ends their sessions at once', async () => {
     await admin.link.call(
       'users.create',

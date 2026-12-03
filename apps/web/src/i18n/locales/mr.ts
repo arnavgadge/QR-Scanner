@@ -699,6 +699,19 @@ export const mr: Dictionary = {
   'stationSetup.alreadyDone': 'हे स्टेशन आधीच सेट आहे. ॲडमिन स्टेशन पेजवर त्याचे नाव बदलू शकतात.',
   'stations.adminIdle': 'निष्क्रियतेनंतर ॲडमिनना साइन आउट करा (मिनिटे)',
   'stations.adminIdleInvalid': '1 ते {max} पर्यंत पूर्ण मिनिटे निवडा.',
+  'stations.thisComputer': 'हा संगणक',
+  'stations.startWithWindows': 'Windows सोबत सुरू करा',
+  'stations.startWithWindowsHelp':
+    'शिफारस केलेले. या Windows खात्यात साइन इन होताच ॲप सिस्टम ट्रेमध्ये शांतपणे सुरू होते, त्यामुळे स्टेशन नेहमी याच्याशी जोडू शकतात.',
+  'stations.exportDiagnostics': 'डायग्नोस्टिक्स निर्यात करा',
+  'stations.exportDiagnosticsHelp':
+    'सपोर्टला पाठवण्यासाठी डेस्कटॉपवर एक zip फाइल जतन करते: लॉग फाइल्स, ॲप आणि Windows ची आवृत्ती, स्टेशन आणि रेकॉर्डची संख्या. सीरियल नाहीत, पासवर्ड नाहीत.',
+  'stations.diagnosticsSaved': 'डेस्कटॉपवर जतन केले: {name}',
+  'network.publicServer':
+    'Windows नुसार नेटवर्क "{name}" Public आहे, त्यामुळे स्टेशनना हा PC सापडणार नाही. Windows Settings › Network & internet › Wi-Fi (किंवा Ethernet) › {name} उघडा आणि "Private network" निवडा.',
+  'network.publicStation':
+    'Windows नुसार नेटवर्क "{name}" Public आहे, त्यामुळे या स्टेशनला मुख्य संगणक सापडणार नाही. Windows Settings › Network & internet › Wi-Fi (किंवा Ethernet) › {name} उघडा आणि "Private network" निवडा.',
+  'app.versionFooter': 'VICIMUS Serial Station {version}',
   'stations.operator': 'नेहमीचा ऑपरेटर',
   'stations.updated': '{name} सेव्ह झाले.',
   'stations.notSetUp': 'अजून सेट नाही',

@@ -6,11 +6,27 @@
  * resized to height 48 (width at most 320) and right-padded with 0. Output: CTC probabilities
  * [1, T, 37]; index 0 is the blank, then the characters 0-9 A-Z in order (ml/.../dict.txt).
  */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { applySecondLinePattern, applySerialPattern } from './serialPattern';
 
 export const MODEL_HEIGHT = 48;
 export const MODEL_WIDTH = 320;
 export const CHARSET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+/**
+ * The model's character list (one character per line, the training dict.txt) must be exactly
+ * CHARSET: a model retrained with another alphabet would otherwise read wrong characters silently.
+ * scripts/build-main.mjs runs the same check at build time.
+ */
+export function dictionaryMatches(dictText: string): boolean {
+  const lines = dictText.replace(/\r/g, '').split('\n');
+  if (lines[lines.length - 1] === '') lines.pop(); // the file's final newline
+  return lines.join('') === CHARSET && lines.every((l) => l.length === 1);
+}
+
+/** dict.txt sits next to rec.onnx (build/ocr in development, resources/ocr when installed). */
+export const dictionaryPathFor = (modelPath: string) => join(dirname(modelPath), 'dict.txt');
 
 /** A line picture already resized to MODEL_HEIGHT rows (the page does this on a canvas). */
 export interface LineImage {
@@ -117,6 +133,18 @@ export class SerialRecognizer {
   ) {}
 
   static async load(modelPath: string): Promise<SerialRecognizer> {
+    const dictPath = dictionaryPathFor(modelPath);
+    let dict: string;
+    try {
+      dict = readFileSync(dictPath, 'utf8');
+    } catch (e) {
+      throw new Error(`the model's character list is missing: ${dictPath}`, { cause: e });
+    }
+    if (!dictionaryMatches(dict)) {
+      throw new Error(
+        `the model's character list (${dictPath}) does not match the app's (${CHARSET})`,
+      );
+    }
     // Loaded here, not at the top: the pure functions above work (and are tested) without the
     // native module.
     const ort = await import('onnxruntime-node');

@@ -322,6 +322,8 @@ export interface Ops {
   'nodes.update': Op<{ nodeId: string; name: string; operatorName: string }, null, 'admin'>;
   'settings.get': Op<Record<string, never>, ServerSettings, 'admin'>;
   'settings.set': Op<ServerSettings, null, 'admin'>;
+  /** Rows per database table, for the diagnostics zip (counts only, never any content). */
+  'diagnostics.counts': Op<Record<string, never>, Record<string, number>, 'admin'>;
 
   // ---- backup main computer ----
   'cluster.status': Op<Record<string, never>, ClusterStatus, 'admin'>;
@@ -388,6 +390,7 @@ export const OP_ACCESS: { [K in OpName]: Ops[K]['access'] } = {
   'nodes.update': 'admin',
   'settings.get': 'admin',
   'settings.set': 'admin',
+  'diagnostics.counts': 'admin',
   'cluster.status': 'admin',
   'cluster.setBackup': 'admin',
   'cluster.registerBackup': 'station',
