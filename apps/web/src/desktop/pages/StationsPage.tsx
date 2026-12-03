@@ -18,7 +18,7 @@ async function call<K extends OpName>(op: K, input: OpIn<K>): Promise<OpOut<K>> 
   throw new AppError(r.error.code, r.error.msg ?? r.error.message);
 }
 
-/** Admin: stations (paired computers), adding one with the 6-digit code, sign-out hours. */
+/** Settings › Stations: adding a station with the 6-digit code, the station list. */
 export default function StationsPage() {
   const { t } = useI18n();
   const [info, setInfo] = useState<DesktopInfo | null>(null);
@@ -62,41 +62,57 @@ export default function StationsPage() {
           }}
         />
       )}
-      {nodes.state.status === 'ready' && (
-        <BackupSection nodes={nodes.state.data} isServer={info?.mode === 'server'} />
-      )}
-
-      <AdminIdle />
-
-      {info && <ThisComputer />}
-
-      {info && (
-        <details
-          className="rounded-lg border border-line bg-surface p-3"
-          data-testid="stations-advanced"
-        >
-          <summary className="cursor-pointer font-semibold">{t('stations.advanced')}</summary>
-          <dl className="mt-2 grid gap-1 text-sm sm:grid-cols-[12rem_1fr]">
-            <dt className="text-ink-muted">{t('stations.serverId')}</dt>
-            <dd className="font-mono break-all">{info.serverId ?? '—'}</dd>
-            <dt className="text-ink-muted">{t('stations.address')}</dt>
-            <dd className="font-mono">
-              {info.mode === 'server'
-                ? info.lanAddresses.join(', ') || '—'
-                : (info.serverAddress ?? '—')}
-            </dd>
-            {info.dbFile && (
-              <>
-                <dt className="text-ink-muted">{t('stations.dataFile')}</dt>
-                <dd className="font-mono break-all">{info.dbFile}</dd>
-              </>
-            )}
-            <dt className="text-ink-muted">{t('settings.appVersion')}</dt>
-            <dd className="font-mono">{info.appVersion}</dd>
-          </dl>
-        </details>
-      )}
     </section>
+  );
+}
+
+/** Settings › Backup computer: choosing the backup, its state (uses the station list). */
+export function BackupPage() {
+  const { t } = useI18n();
+  const loader = useCallback(() => call('nodes.list', {}), []);
+  const nodes = useAsyncData(loader, 'stations.loadFailed');
+  return (
+    <section aria-labelledby="page-title" className="space-y-6">
+      <h1 id="page-title" className="text-2xl font-bold sm:text-3xl">
+        {t('settings.backup')}
+      </h1>
+      {nodes.state.status === 'loading' && <LoadingState />}
+      {nodes.state.status === 'error' && (
+        <ErrorNotice message={nodes.state.message} onRetry={nodes.reload} />
+      )}
+      {nodes.state.status === 'ready' && <BackupSection nodes={nodes.state.data} />}
+    </section>
+  );
+}
+
+/** This computer's addresses, server ID, database file and version (support only). */
+export function AdvancedInfo({ info }: { info: DesktopInfo }) {
+  const { t } = useI18n();
+  return (
+    <details
+      className="rounded-lg border border-line bg-surface p-3"
+      data-testid="stations-advanced"
+    >
+      <summary className="cursor-pointer font-semibold">{t('stations.advanced')}</summary>
+      <dl className="mt-2 grid gap-1 text-sm sm:grid-cols-[12rem_1fr]">
+        <dt className="text-ink-muted">{t('stations.serverId')}</dt>
+        <dd className="font-mono break-all">{info.serverId ?? '—'}</dd>
+        <dt className="text-ink-muted">{t('stations.address')}</dt>
+        <dd className="font-mono">
+          {info.mode === 'server'
+            ? info.lanAddresses.join(', ') || '—'
+            : (info.serverAddress ?? '—')}
+        </dd>
+        {info.dbFile && (
+          <>
+            <dt className="text-ink-muted">{t('stations.dataFile')}</dt>
+            <dd className="font-mono break-all">{info.dbFile}</dd>
+          </>
+        )}
+        <dt className="text-ink-muted">{t('settings.appVersion')}</dt>
+        <dd className="font-mono">{info.appVersion}</dd>
+      </dl>
+    </details>
   );
 }
 
@@ -338,7 +354,7 @@ function StationList({
   );
 }
 
-function AdminIdle() {
+export function AdminIdle() {
   const { t, text } = useI18n();
   const [minutes, setMinutes] = useState('');
   const [message, setMessage] = useState<{ ok: boolean; text: Text } | null>(null);
@@ -382,7 +398,7 @@ function AdminIdle() {
 }
 
 /** Admin: this computer's own settings: start with Windows, and the diagnostics export. */
-function ThisComputer() {
+export function ThisComputer() {
   const { t, text } = useI18n();
   const bridge = desktopBridge()!;
   /** null: not the main computer or the backup (the setting does not apply). */

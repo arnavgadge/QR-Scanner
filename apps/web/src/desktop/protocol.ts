@@ -239,6 +239,15 @@ export interface Ops {
     'station'
   >;
   'auth.logout': Op<Record<string, never>, null, 'signed-in'>;
+  /** Is there an administrator yet? (The first "Admin" click creates the password.) */
+  'admin.status': Op<Record<string, never>, { hasAdmin: boolean }, 'station'>;
+  /**
+   * The first administrator password, on the main computer itself and only while there is no
+   * administrator. Returns the recovery code (shown once).
+   */
+  'admin.create': Op<{ password: string }, { recoveryCode: string }, 'station'>;
+  /** The signed-in administrator changes the admin password (current password required). */
+  'admin.changePassword': Op<{ currentPassword: string; newPassword: string }, null, 'admin'>;
   me: Op<Record<string, never>, User, 'signed-in'>;
   'prefs.save': Op<{ language: Language; theme: Theme }, null, 'signed-in'>;
 
@@ -275,6 +284,9 @@ export interface Ops {
   'companies.all': Op<Record<string, never>, Company[], 'admin'>;
   'companies.create': Op<{ input: CompanyInput }, string, 'admin'>;
   'companies.update': Op<{ id: string; input: CompanyInput }, null, 'admin'>;
+  /** Default companies created at first launch that an administrator has not confirmed yet. */
+  'companies.defaults': Op<Record<string, never>, string[], 'admin'>;
+  'companies.confirmDefault': Op<{ id: string }, null, 'admin'>;
 
   'users.list': Op<Record<string, never>, User[], 'admin'>;
   'users.create': Op<
@@ -360,6 +372,9 @@ export const OP_ACCESS: { [K in OpName]: Ops[K]['access'] } = {
   'station.setup': 'station',
   'auth.login': 'station',
   'auth.logout': 'signed-in',
+  'admin.status': 'station',
+  'admin.create': 'station',
+  'admin.changePassword': 'admin',
   me: 'signed-in',
   'prefs.save': 'signed-in',
   'serials.register': 'station',
@@ -371,6 +386,8 @@ export const OP_ACCESS: { [K in OpName]: Ops[K]['access'] } = {
   'companies.all': 'admin',
   'companies.create': 'admin',
   'companies.update': 'admin',
+  'companies.defaults': 'admin',
+  'companies.confirmDefault': 'admin',
   'users.list': 'admin',
   'users.create': 'admin',
   'users.setPassword': 'admin',

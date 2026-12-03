@@ -98,17 +98,47 @@ The red message in the app disappears within a few minutes.
 
 ---
 
-## 4. First start
+## 4. Installation day
 
-The first time the app opens, it asks: **Main computer** or **Station**.
+Operators never sign in: the app always opens straight on the **scan page**. Everything else
+(companies, labels, printers, stations) is behind the **Admin** button at the top right, and
+needs the admin password.
 
-- Choose **Main computer** on **one** computer only. Create the administrator account. Write down
-  the **recovery code** it shows and keep it somewhere safe.
-- Choose **Station** on every other computer. On the main computer, open
-  **Admin › Stations › Add station**. It shows a 6-digit code. Type that code on the station.
-- On each station, choose the label printer once: **This computer › Label printer**.
+### On the main computer (once)
 
----
+1. Install the app (step 2). The first time it opens, it asks: **Main computer** or **Station**.
+   Click **Main computer** (on **one** computer only), then **Make this the main computer**. The
+   scan page opens.
+2. Click **Admin**. The first time, it asks you to **create the admin password** (at least 8
+   characters).
+3. The app then shows a **recovery code**, once only. Write it down and give it to the client's
+   **owner or supervisor**, not to the operators. It is the only way to set a new admin password
+   if the password is forgotten.
+4. **Settings › Companies.** Two companies were created automatically and are marked
+   **"Default, please confirm"**:
+   - **Dana**: barcode label, 70 × 35 mm
+   - **TML**: QR code label, 70 × 35 mm
+
+   Check each one with the client: name, barcode or QR, and label size. **Set each company's
+   serial format** once the client has confirmed it (the defaults accept any serial). Then click
+   **Confirm** (editing a company also confirms it). Add any other companies here.
+5. **Settings › Labels & printer.** Choose the label printer, then click **Test print**. Until a
+   printer is chosen, labels go to the Windows default printer.
+
+### On each station
+
+6. Install the app. The first time it opens, click **Station**.
+7. On the main computer: **Admin › Settings › Stations › Add station**. It shows a 6-digit code.
+   Type that code on the station.
+8. On the station, type the station's name (e.g. "Station 2") and, if you like, its usual operator.
+   This is asked only once.
+9. Still on the station: click **Admin**, sign in with the admin password, then open
+   **Settings › Labels & printer**. Choose **this station's** printer and click **Test print**.
+   The printer is saved on each computer separately, so do this on every station.
+10. Click **Logout** (top right). The station is back on the scan page, ready for the operators.
+
+An admin sign-in ends by itself after 15 minutes without activity, and the app goes back to the
+scan page.
 
 ## 5. The main computer: always on, always the same Windows account
 
@@ -121,7 +151,7 @@ Stations can only register serials while the main computer is running. So:
   account's folder, and the app starts automatically when **that account** signs in. Signing in
   with another account starts the app without the records.
 - The app **starts with Windows** and keeps running in the system tray (near the clock), even when
-  you close its window. An administrator can change this in **Admin › Stations › This computer ›
+  you close its window. An administrator can change this in **Admin › Settings › This computer ›
   Start with Windows**. Leave it on.
 - To quit the main computer's app on purpose, right-click its tray icon and choose **Quit**.
 
@@ -156,14 +186,15 @@ is still there. To remove them for good, delete that folder (back it up first if
 
 ## 8. If something goes wrong
 
-On the computer with the problem, sign in to the admin pages:
+On the computer with the problem, click **Admin** and sign in with the admin password:
 
-1. Open **Admin › Stations › This computer** and click **Export diagnostics**.
+1. Open **Settings › This computer** and click **Export diagnostics**.
 2. A zip file named `VICIMUS-diagnostics-...zip` appears on the Desktop. Send it to us with a
    short description of what happened.
 
 The zip contains the app's log files, the app and Windows versions, the list of stations and how
 many records there are. It contains **no serial numbers, no records and no passwords**.
 
-The app's version number is shown at the bottom of every admin page. Please include it when you
+The app's version number is shown at the bottom of every Settings page (and in **Settings › This
+computer**). Please include it when you
 contact us.

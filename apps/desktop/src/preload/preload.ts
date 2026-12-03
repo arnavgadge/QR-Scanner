@@ -15,7 +15,7 @@ const bridge: DesktopBridge = {
     ipcRenderer.on('desktop:event', handler);
     return () => ipcRenderer.removeListener('desktop:event', handler);
   },
-  setupServer: (admin) => invoke('setupServer', admin),
+  setupServer: () => invoke('setupServer'),
   startDiscovery: () => invoke('startDiscovery'),
   stopDiscovery: () => invoke('stopDiscovery'),
   pairStation: (input) => invoke('pairStation', input),

@@ -13,7 +13,7 @@ import { isUsableAnchor } from '../src/server/certificate';
 import { waitFor } from './helpers';
 
 const VERSION = '1.0.0-test';
-const ADMIN = { name: 'Ada Admin', email: 'admin@example.test', password: 'adminpass1' };
+const ADMIN = { password: 'adminpass1' };
 const COMPANY = {
   name: 'Company A',
   codeType: 'barcode' as const,
@@ -59,65 +59,178 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+/** First launch as the main computer, then the admin password from the first "Admin" click. */
+async function setUpMain(r: ReturnType<typeof startRuntime>) {
+  expect(await r.rt.setupServer()).toEqual({ ok: true, data: null });
+  await waitFor(r.online, 10_000, 'own window online');
+  const created = await r.rt.call('admin.create', { password: ADMIN.password });
+  expect(created).toMatchObject({
+    ok: true,
+    data: { recoveryCode: expect.stringMatching(/^[A-Z2-9]{4}(-[A-Z2-9]{4}){4}$/) },
+  });
+}
+
 describe("main computer's own window", () => {
-  it('first start: main computer set up, its own station set up once, then it scans without a sign-in', async () => {
+  it('first launch: straight to scanning (no admin, no station setup), default companies ready', async () => {
     const { rt, online } = startRuntime();
     expect(rt.mode).toBeNull();
-    // Setup gives the admin password recovery code (shown once).
-    expect(await rt.setupServer(ADMIN)).toEqual({
-      ok: true,
-      data: { recoveryCode: expect.stringMatching(/^[A-Z2-9]{4}(-[A-Z2-9]{4}){4}$/) },
-    });
+    expect(await rt.setupServer()).toEqual({ ok: true, data: null });
     await waitFor(online, 10_000, 'own window online');
 
-    // The main computer's own scan screen is a station like any other: one-time setup first.
+    // Its own station needs no setup screen.
     expect(await rt.call('hello', {})).toMatchObject({
       ok: true,
-      data: { station: { name: 'Main computer', configured: false, isServer: true } },
+      data: { station: { name: 'Main computer', configured: true, isServer: true } },
     });
-    expect(
-      await rt.call('station.setup', { name: 'Main desk', operatorName: 'Asha' }),
-    ).toMatchObject({ ok: true });
-
-    // Admin pages need an administrator sign-in…
-    expect(await rt.call('companies.create', { input: COMPANY })).toMatchObject({
-      ok: false,
-      error: { code: 'session-expired' },
-    });
-    expect(await rt.call('pairing.open', {})).toMatchObject({
-      ok: false,
-      error: { code: 'session-expired' },
-    });
-    const login = await rt.call('auth.login', { email: ADMIN.email, password: ADMIN.password });
-    expect(login).toMatchObject({
+    // Two default companies, 70 x 35 mm labels, any serial.
+    const active = await rt.call('companies.active', {});
+    expect(active).toMatchObject({
       ok: true,
-      data: { email: ADMIN.email, session: '', idleMinutes: 15 },
-    }); // token stays in main
-    expect(await rt.call('pairing.open', {})).toMatchObject({ ok: true, data: { open: true } });
-    expect(await rt.call('companies.create', { input: COMPANY })).toMatchObject({ ok: true });
-    await rt.call('auth.logout', {});
-
-    // …scanning does not.
+      data: [
+        { id: 'dana', name: 'Dana', codeType: 'barcode', labelSize: { widthMm: 70, heightMm: 35 } },
+        { id: 'tml', name: 'TML', codeType: 'qr', labelSize: { widthMm: 70, heightMm: 35 } },
+      ],
+    });
+    // Scanning works at once, with nobody signed in.
     expect(rt.signedIn()).toBeNull();
     expect(
-      await rt.call('serials.register', {
-        serial: '13WAA000000001',
-        companyId: 'company-a',
-        source: 'manual',
-      }),
-    ).toMatchObject({
-      ok: true,
-      data: { result: 'new', nodeName: 'Main desk', scannedByName: 'Asha' },
+      await rt.call('serials.register', { serial: 'AB123', companyId: 'dana', source: 'manual' }),
+    ).toMatchObject({ ok: true, data: { result: 'new', nodeName: 'Main computer' } });
+
+    // No administrator yet; the scan page needed none.
+    expect(await rt.call('admin.status', {})).toEqual({ ok: true, data: { hasAdmin: false } });
+  });
+
+  it('settings are unreachable without an admin sign-in (before and after the password exists)', async () => {
+    const r = startRuntime();
+    expect(await r.rt.setupServer()).toEqual({ ok: true, data: null });
+    await waitFor(r.online, 10_000, 'online');
+    const settingsOps = [
+      ['companies.all', {}],
+      ['companies.create', { input: COMPANY }],
+      ['companies.defaults', {}],
+      ['nodes.list', {}],
+      ['settings.get', {}],
+      ['pairing.open', {}],
+      ['export.data', {}],
+    ] as const;
+    const refusedAll = async () => {
+      for (const [op, input] of settingsOps) {
+        expect(await r.rt.call(op, input as never), op).toMatchObject({
+          ok: false,
+          error: { code: 'session-expired' },
+        });
+      }
+    };
+    await refusedAll();
+    // Before the password exists, nobody can sign in.
+    expect(await r.rt.call('auth.login', { email: '', password: ADMIN.password })).toMatchObject({
+      ok: false,
+      error: { code: 'invalid-credentials' },
     });
+    expect((await r.rt.call('admin.create', { password: ADMIN.password })).ok).toBe(true);
+    await refusedAll();
+  });
+
+  it('the first Admin click creates the password once (8+ characters); then a password-only sign-in', async () => {
+    const r = startRuntime();
+    expect(await r.rt.setupServer()).toEqual({ ok: true, data: null });
+    await waitFor(r.online, 10_000, 'online');
+    expect(await r.rt.call('admin.create', { password: 'short7!' })).toMatchObject({
+      ok: false,
+      error: { code: 'invalid-data', msg: { key: 'users.passwordTooShort' } },
+    });
+    const created = await r.rt.call('admin.create', { password: ADMIN.password });
+    expect(created).toMatchObject({ ok: true, data: { recoveryCode: expect.any(String) } });
+    // Only once.
+    expect(await r.rt.call('admin.create', { password: 'another-pass1' })).toMatchObject({
+      ok: false,
+      error: { code: 'invalid-data', msg: { key: 'setup.adminExists' } },
+    });
+    expect(await r.rt.call('admin.status', {})).toEqual({ ok: true, data: { hasAdmin: true } });
+
+    expect(await r.rt.call('auth.login', { email: '', password: 'wrong-pass1' })).toMatchObject({
+      ok: false,
+      error: { code: 'invalid-credentials' },
+    });
+    expect(await r.rt.call('auth.login', { email: '', password: ADMIN.password })).toMatchObject({
+      ok: true,
+      data: { session: '', idleMinutes: 15 },
+    });
+    expect(await r.rt.call('companies.all', {})).toMatchObject({ ok: true });
+
+    // Change password: the current one is required, the new one has 8+ characters.
+    expect(
+      await r.rt.call('admin.changePassword', {
+        currentPassword: 'nope-nope1',
+        newPassword: 'newpass123',
+      }),
+    ).toMatchObject({ ok: false, error: { code: 'invalid-credentials' } });
+    expect(
+      await r.rt.call('admin.changePassword', {
+        currentPassword: ADMIN.password,
+        newPassword: 'short',
+      }),
+    ).toMatchObject({ ok: false, error: { code: 'invalid-data' } });
+    expect(
+      await r.rt.call('admin.changePassword', {
+        currentPassword: ADMIN.password,
+        newPassword: 'newpass123',
+      }),
+    ).toMatchObject({ ok: true });
+    await r.rt.call('auth.logout', {});
+    expect(await r.rt.call('auth.login', { email: '', password: ADMIN.password })).toMatchObject({
+      ok: false,
+    });
+    expect(await r.rt.call('auth.login', { email: '', password: 'newpass123' })).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it('default companies: "please confirm" until confirmed or edited; created once, never over existing data', async () => {
+    const first = startRuntime();
+    await setUpMain(first);
+    await first.rt.call('auth.login', { email: '', password: ADMIN.password });
+    expect(await first.rt.call('companies.defaults', {})).toEqual({
+      ok: true,
+      data: ['dana', 'tml'],
+    });
+    expect(await first.rt.call('companies.confirmDefault', { id: 'dana' })).toMatchObject({
+      ok: true,
+    });
+    expect(await first.rt.call('companies.defaults', {})).toEqual({ ok: true, data: ['tml'] });
+    // Editing a default company confirms it too.
+    expect(
+      await first.rt.call('companies.update', {
+        id: 'tml',
+        input: { name: 'TML Ltd', codeType: 'qr', serialFormat: 'T#####', active: true },
+      }),
+    ).toMatchObject({ ok: true });
+    expect(await first.rt.call('companies.defaults', {})).toEqual({ ok: true, data: [] });
+    await first.rt.stop();
+
+    // Restart: nothing is created again.
+    const again = startRuntime();
+    await again.rt.start();
+    await waitFor(again.online, 10_000, 'restart online');
+    const names = async (rt: Runtime) =>
+      ((await rt.call('companies.active', {})) as { data: { name: string }[] }).data.map(
+        (c) => c.name,
+      );
+    expect(await names(again.rt)).toEqual(['Dana', 'TML Ltd']);
+    await again.rt.stop();
+
+    // Set up as the main computer again on the SAME (existing) database: still untouched.
+    saved = { ...EMPTY_CONFIG };
+    const thirdTime = startRuntime();
+    expect(await thirdTime.rt.setupServer()).toEqual({ ok: true, data: null });
+    await waitFor(thirdTime.online, 10_000, 'online again');
+    expect(await names(thirdTime.rt)).toEqual(['Dana', 'TML Ltd']);
   });
 
   it('restart: opens straight to scanning; no sign-in is ever asked', async () => {
     const first = startRuntime();
-    await first.rt.setupServer(ADMIN);
-    await waitFor(first.online, 10_000, 'first start online');
-    await first.rt.call('station.setup', { name: 'Main desk', operatorName: '' });
-    await first.rt.call('auth.login', { email: ADMIN.email, password: ADMIN.password });
-    await first.rt.call('companies.create', { input: COMPANY });
+    await setUpMain(first);
     await first.rt.stop();
 
     const again = startRuntime();
@@ -125,24 +238,23 @@ describe("main computer's own window", () => {
     await waitFor(again.online, 10_000, 'restart online');
     expect(again.rt.signedIn()).toBeNull();
     expect(await again.rt.call('hello', {})).toMatchObject({
-      data: { station: { name: 'Main desk', configured: true } },
+      data: { station: { name: 'Main computer', configured: true } },
     });
     expect(
       await again.rt.call('serials.register', {
-        serial: '13WAA000000002',
-        companyId: 'company-a',
+        serial: 'CD456',
+        companyId: 'tml',
         source: 'manual',
       }),
     ).toMatchObject({
       ok: true,
-      data: { result: 'new', nodeName: 'Main desk' },
+      data: { result: 'new', nodeName: 'Main computer' },
     });
   });
 
   it('upgrade from an older certificate that Electron could not verify: replaced, window still connects', async () => {
     const first = startRuntime();
-    await first.rt.setupServer(ADMIN);
-    await waitFor(first.online, 10_000, 'first start online');
+    await setUpMain(first);
     await first.rt.stop();
 
     // What the previous version wrote: CA:FALSE, no keyCertSign (BoringSSL rejects it as a pin).
@@ -161,13 +273,13 @@ describe("main computer's own window", () => {
     expect(isUsableAnchor(saved.station!.certPem)).toBe(true);
     expect(logs.some((l) => l.includes('TLS certificate replaced'))).toBe(true);
     expect(
-      await again.rt.call('auth.login', { email: ADMIN.email, password: ADMIN.password }),
+      await again.rt.call('auth.login', { email: '', password: ADMIN.password }),
     ).toMatchObject({ ok: true });
   });
 
   it('startup and connection failures are logged with their reason (never silent)', async () => {
     const { rt, online, events } = startRuntime();
-    await rt.setupServer(ADMIN);
+    expect(await rt.setupServer()).toEqual({ ok: true, data: null });
     await waitFor(online, 10_000, 'online');
     for (const expected of [
       '[server] database',

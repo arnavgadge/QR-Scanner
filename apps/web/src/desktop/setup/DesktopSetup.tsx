@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { RecoveryCodeNotice } from '../RecoveryCodeNotice';
 import { serverChoice, serverDisplayName } from './serverChoice';
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/TextField';
@@ -77,57 +76,18 @@ function useSubmit() {
   return { busy, error, run };
 }
 
+/**
+ * "Main computer": one click. No administrator form: the first "Admin" click creates the admin
+ * password later. The app then opens straight on the scan page (two default companies to
+ * confirm in Settings).
+ */
 function ServerSetup({ onBack }: { onBack: () => void }) {
   const { t, text } = useI18n();
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const { busy, error, run } = useSubmit();
-  const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    void run(
-      () => desktopBridge()!.setupServer({ name, email, password }),
-      (data) => setRecoveryCode(data.recoveryCode),
-    );
-  };
-
-  // The main computer is set up: the recovery code is shown once before the app starts.
-  if (recoveryCode) {
-    return <RecoveryCodeNotice code={recoveryCode} onDone={() => window.location.reload()} />;
-  }
-
   return (
-    <form
-      onSubmit={submit}
-      noValidate
-      className="space-y-4 rounded-lg border border-line bg-surface p-5"
-    >
-      <h2 className="text-xl font-bold">{t('setup.createAdmin')}</h2>
-      <p className="text-ink-muted">{t('setup.adminHelp')}</p>
-      <TextField
-        label={t('setup.name')}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        disabled={busy}
-      />
-      <TextField
-        label={t('login.email')}
-        type="email"
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        disabled={busy}
-        autoComplete="username"
-      />
-      <TextField
-        label={t('login.password')}
-        type="password"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        disabled={busy}
-        autoComplete="new-password"
-      />
+    <section className="space-y-4 rounded-lg border border-line bg-surface p-5">
+      <h2 className="text-xl font-bold">{t('setup.server')}</h2>
+      <p className="text-ink-muted">{t('setup.serverConfirm')}</p>
       {error && (
         <p role="alert" className="rounded-md bg-danger-soft p-3 font-semibold text-danger">
           {text(error)}
@@ -135,18 +95,18 @@ function ServerSetup({ onBack }: { onBack: () => void }) {
       )}
       <div className="flex flex-col gap-3 sm:flex-row">
         <Button
-          type="submit"
+          onClick={() => void run(() => desktopBridge()!.setupServer())}
           disabled={busy}
           className="min-h-14 flex-1 text-lg"
           data-testid="setup-finish"
         >
-          {busy ? t('setup.starting') : t('setup.finish')}
+          {busy ? t('setup.starting') : t('setup.startMain')}
         </Button>
         <Button variant="secondary" onClick={onBack} disabled={busy} className="min-h-14">
           {t('setup.back')}
         </Button>
       </div>
-    </form>
+    </section>
   );
 }
 

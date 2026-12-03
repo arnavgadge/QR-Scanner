@@ -19,22 +19,33 @@ Daily requirement: all computers on the same office Wi-Fi, and the main computer
    run silently; a failure is logged to `installer.log` and doesn't stop the install). It does
    not change the network's category: if Windows marked the Wi-Fi **Public**, the admin pages show
    a message naming the network and how to set it to Private (Public blocks discovery).
-2. First start asks: **Main computer** or **Station**.
-   - **Main computer** (choose on ONE computer only): create the administrator account. From then
-     on it starts with Windows and keeps running in the system tray (closing the window hides it).
-     Starting with Windows can be turned off in **Admin › Stations › This computer**.
+2. First start asks once: **Main computer** or **Station**.
+   - **Main computer** (choose on ONE computer only): one click, then the scan page. No admin
+     form and no station name: its own station is "Main computer", and a brand-new database gets
+     two default companies (Dana: barcode, TML: QR, 70 × 35 mm, any serial), marked "Default,
+     please confirm" in Settings until an administrator confirms or edits them. It starts with
+     Windows and keeps running in the system tray (closing the window hides it); this can be turned
+     off in **Admin › Settings › This computer**.
    - **Station**: it searches for the main computer. On the main computer, an administrator opens
-     **Admin › Stations › Add station**, which shows a 6-digit code (changes every 30 s, works once).
-     Type it on the station.
-3. **One-time station setup** (every station, including the main computer's own scan screen):
-   the station's name (required, e.g. "Station 2") and its usual operator's name (optional). No
-   password. From then on the station opens straight to the scan screen, after every restart too,
-   and never asks anyone to sign in.
-4. On each station choose the label printer once: **This computer › Label printer**.
+     **Admin › Settings › Stations › Add station**, which shows a 6-digit code (changes every 30 s,
+     works once). Type it on the station, then the station's name (required) and usual operator
+     (optional), once.
+3. **Every start after that** opens straight on the scan page, on every computer; nobody signs in
+   to scan. The scan page has only the serial input (+ Scan with camera), the company badge (and
+   picker when there is more than one company; the last one used on this computer is remembered),
+   the result and the recent scans.
+4. **Admin** (navbar): the first click on the main computer creates the **admin password** (one
+   password, at least 8 characters, no email) and shows the recovery code once. After that it is a
+   password-only sign-in into **Settings**: Companies (and serial patterns), Labels & printer,
+   Stations, Data (Excel import/export, find & reprint, scan history, dashboard), Backup computer,
+   This computer, Account. The sign-in ends after 15 minutes without activity (or Logout) and the
+   app returns to the scan page.
+5. Label printer: chosen per computer in **Settings › Labels & printer** (with Test print); until
+   then labels go to the Windows default printer.
 
 Records and the duplicate screen show the station, its operator (if set) and the main computer's
 time, e.g. "Registered on Station 2 (Ravi) at 10:42, 11 Oct". An administrator can rename a station
-or change its operator in **Admin › Stations** (new records use the new name; existing records keep
+or change its operator in **Admin › Settings › Stations** (new records use the new name; existing records keep
 what they were stored with).
 
 All computers must run the same app version; a station with a different version shows "Update
@@ -49,11 +60,11 @@ needed" and cannot register.
 | Backup main computer's copy | the same path on the backup station: `…\server\serials.db` and its own `server-cert.pem` / `server-key.pem` (erased when the backup role moves to another station) |
 | This computer's settings    | `%APPDATA%\VICIMUS Serial Station\config.json` (mode, station name, printer; the station credential is encrypted with Windows DPAPI)                               |
 
-The exact database path is also shown in **Admin › Stations › Advanced**. Each computer keeps its
+The exact database path is also shown in **Admin › Settings › This computer › Advanced**. Each computer keeps its
 data in this one file. Scheduled backup files are not part of this version.
 
-The **admin password recovery code** is shown once when the main computer is set up (and after
-each use, and under Admin › Stations › Make a new recovery code). Only its scrypt hash is stored;
+The **admin password recovery code** is shown once when the admin password is created (and after
+each use, and under Admin › Settings › Account › Make a new recovery code). Only its scrypt hash is stored;
 it is copied to the backup, so a forgotten password can be reset on the main computer (sign-in ›
 Forgot password?) or used on the backup to promote it.
 
@@ -71,22 +82,23 @@ Forgot password?) or used on the backup to promote it.
   station its own credential (stored on the server only as a SHA-256 hash) and the server's
   certificate.
 - **Encryption**: all station-server traffic is TLS, pinned to the server's certificate. Removing a
-  station (Admin › Stations) locks it out immediately.
+  station (Admin › Settings › Stations) locks it out immediately.
 - **Who is registering**: the paired station itself is the identity: scanning needs no sign-in, only
   the station's credential. An unpaired or removed station cannot register.
-- **Admin sign-in**: only administrators sign in, and only for the admin pages; passwords are stored
-  as scrypt hashes. An admin sign-in ends after 15 minutes without activity (configurable in Admin ›
-  Stations, 1–240 minutes). The server enforces it on every request.
+- **Admin sign-in**: one admin password (no email), only for Settings; stored as a scrypt hash.
+  Installs from before this change keep their admin accounts: any active admin's password works.
+  An admin sign-in ends after 15 minutes without activity (configurable in Admin › Settings › This
+  computer, 1–240 minutes). The server enforces it on every request.
 - **No server, no registration**: when the main computer is unreachable, stations show "Server
   unreachable, can't register", refuse to register (no local queue) and keep retrying.
 - **Offline**: the app makes no internet requests. Every asset is bundled; the page may only load
   its own files (enforced in the app and by a Content-Security-Policy).
-- **Find and reprint**: Admin › Find serial looks up any serial (station or Excel import).
+- **Find and reprint**: Admin › Settings › Data › Find serial looks up any serial (station or Excel import).
   Reprints need an administrator sign-in, print on that station's printer, and are logged in Scan
   History as "Reprint". Imported serials appear in Scan History as "Imported"; each import's rows
   (added / skipped / conflicts) open from Import history.
 - **Printing**: labels print silently (no dialog, no headers/footers) on the station's printer, at
-  the company's label size (Admin › Companies › Label size; empty = 70 × 35 mm).
+  the company's label size (Admin › Settings › Companies › Label size; empty = 70 × 35 mm).
 
 ## One main computer per network
 
@@ -102,7 +114,7 @@ Forgot password?) or used on the backup to promote it.
 
 ## Backup main computer and promotion
 
-- **Choosing the backup** (Admin › Stations › Backup main computer): exactly one station. It
+- **Choosing the backup** (Admin › Settings › Backup computer): exactly one station. It
   keeps a live copy of everything (serials, scan log, imports, companies, users, stations,
   settings; not sign-ins). Moving the role erases the previous backup's copy.
 - **Copying**: SQLite triggers record every change in `repl_log` in the same transaction as the
@@ -135,7 +147,7 @@ Forgot password?) or used on the backup to promote it.
   promoted backup on the network) it retires: it never registers again and shows "This computer
   is no longer the main computer". An admin confirms with their password; it sends the new main
   computer the serials, scans and imports written after the backup's last confirmation (serials
-  with different details are listed under Admin › Stations), then becomes a station with its
+  with different details are listed under Admin › Settings › Backup computer), then becomes a station with its
   existing pairing and its old database is removed.
 
 ## Develop, test, build
@@ -161,7 +173,7 @@ npm run dist:win         # builds, checks the bundle, makes dist/VICIMUS-Serial-
 `%APPDATA%\VICIMUS Serial Station\logs\app.log` (rotated at 5 MB, 5 files at most). Errors,
 pairing events (never the code), print failures, camera model load failures and backup copying
 errors are logged; passwords, pairing codes, recovery codes, tokens and serials never are (and a
-redaction pass masks anything secret-looking). **Admin › Stations › This computer › Export
+redaction pass masks anything secret-looking). **Admin › Settings › This computer › Export
 diagnostics** saves one zip on the Desktop with the logs, the installer's log, app/Windows version, mode, station list
 and rows per database table: never the database or any serial. The app version is shown at the
 bottom of every admin page.

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { dataService } from '../../data';
 import { AccessDenied } from '../../components/common/AccessDenied';
@@ -37,16 +38,24 @@ export function RequireStationOrAuth() {
 }
 
 /**
- * Admin only. Web: nested inside RequireAuth. Desktop: without an administrator sign-in, the
- * admin pages go to the sign-in screen and come back after signing in.
+ * Admin only. Web: nested inside RequireAuth. Desktop: Settings without an administrator's
+ * sign-in goes to the "Admin" entry (admin password); when the sign-in ends while Settings is
+ * open (15 minutes without activity, or Logout), back to the scan page.
  */
 export function RequireAdmin() {
   const auth = useAuth();
   const { t } = useI18n();
   const location = useLocation();
-  if (auth.status === 'ready' && auth.user.role === 'admin') return <Outlet />;
+  const isAdmin = auth.status === 'ready' && auth.user.role === 'admin';
+  // Remembered across renders: an ended sign-in goes home, a never-signed-in visit to the sign-in.
+  const [wasSignedIn, setWasSignedIn] = useState(false);
+  if (isAdmin && !wasSignedIn) setWasSignedIn(true);
+  if (isAdmin) return <Outlet />;
   if (dataService.capabilities.stationScanning) {
     if (auth.status === 'loading') return <LoadingState label={t('common.checkingSession')} />;
+    if (import.meta.env.MODE === 'desktop') {
+      return <Navigate to={wasSignedIn ? '/' : '/admin'} replace />;
+    }
     if (auth.status !== 'ready') {
       return <Navigate to="/login" replace state={{ from: location.pathname }} />;
     }

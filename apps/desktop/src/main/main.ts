@@ -19,6 +19,7 @@ import { electronRuntimeDeps, loadConfig, saveConfig } from './config';
 import { diagnosticsFileName, diagnosticsZip } from './diagnostics';
 import { fileSink, teeSink } from './logFile';
 import { publicNetworks, readConnectionProfiles } from './network';
+import { printerFor } from './printer';
 import { resetComputer } from './resetComputer';
 import { Runtime } from './runtime';
 import { cameraReaderAvailable, readSerial } from './serialReader';
@@ -206,8 +207,8 @@ function registerIpc(rt: Runtime) {
   ipcMain.handle('desktop:info', () => rt.info());
   ipcMain.handle('desktop:signedIn', () => rt.signedIn());
   ipcMain.handle('desktop:call', (_e, op: OpName, input: unknown) => rt.call(op, input as never));
-  ipcMain.handle('desktop:setupServer', async (_e, admin) => {
-    const r = await rt.setupServer(admin);
+  ipcMain.handle('desktop:setupServer', async () => {
+    const r = await rt.setupServer();
     if (r.ok) setupServerExtras();
     return r;
   });
@@ -253,20 +254,27 @@ function registerIpc(rt: Runtime) {
   ipcMain.handle('desktop:exportDiagnostics', () =>
     rt.signedIn() ? exportDiagnostics(rt) : adminOnly(),
   );
-  ipcMain.handle('desktop:getPrinter', () => loadConfig().printer);
-  ipcMain.handle('desktop:setPrinter', (_e, name: string) => {
-    saveConfig({ ...loadConfig(), printer: String(name) });
+  ipcMain.handle('desktop:getPrinter', () => loadConfig().printer || null);
+  // Saved in THIS computer's config.json: every station chooses its own printer.
+  ipcMain.handle('desktop:setPrinter', (_e, name: unknown): WireResult<null> => {
+    if (!rt.signedIn()) return adminOnly();
+    const printer = typeof name === 'string' && name.trim() ? name : null;
+    saveConfig({ ...loadConfig(), printer });
+    log.info(`label printer: ${printer ?? "Windows' default"}`);
+    return { ok: true, data: null };
   });
   ipcMain.handle(
     'desktop:printLabel',
-    (e, size: { width: number; height: number }): Promise<WireResult<null>> => {
-      const printer = loadConfig().printer;
+    async (e, size: { width: number; height: number }): Promise<WireResult<null>> => {
+      // This computer's printer (saved on this computer only); none chosen = Windows' default.
+      const saved = loadConfig().printer || null;
+      const printer = printerFor(saved, (await e.sender.getPrintersAsync()).length);
       if (!printer) {
-        const m = msg('print.noPrinter');
-        return Promise.resolve({
+        log.error('printing failed: this computer has no printer');
+        return {
           ok: false,
-          error: { code: 'invalid-data', message: 'No printer chosen', msg: m },
-        });
+          error: { code: 'invalid-data', message: 'No printer', msg: msg('print.noPrinter') },
+        };
       }
       const width = Math.round(Number(size.width) * 1000); // microns
       const height = Math.round(Number(size.height) * 1000);
@@ -275,7 +283,7 @@ function registerIpc(rt: Runtime) {
         e.sender.print(
           {
             silent: true,
-            deviceName: printer,
+            ...printer,
             printBackground: true,
             color: false,
             margins: { marginType: 'none' },
@@ -285,7 +293,9 @@ function registerIpc(rt: Runtime) {
           },
           (success, failureReason) => {
             if (!success)
-              log.error(`printing on "${printer}" failed: ${failureReason || 'no reason given'}`);
+              log.error(
+                `printing on "${saved ?? "Windows' default printer"}" failed: ${failureReason || 'no reason given'}`,
+              );
             resolve(
               success
                 ? { ok: true, data: null }

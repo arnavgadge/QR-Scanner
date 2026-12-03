@@ -56,7 +56,7 @@ import {
   verifyPassword,
 } from './secrets';
 import type { Cluster } from './cluster';
-import type { Actor, NodeRecord, Station, Store, StoredUser } from './store';
+import type { Actor, NewCompany, NodeRecord, Station, Store, StoredUser } from './store';
 
 export const HISTORY_PAGE_SIZE = 25;
 /** Most results the admin serial search returns. */
@@ -198,6 +198,116 @@ export async function checkRecoveryCode(store: Store, code: string): Promise<boo
   return !!stored && typed.length === 20 && verifyPassword(typed, stored);
 }
 
+/**
+ * The desktop app has ONE administrator password ("Create admin password" on the first Admin
+ * click). The account behind it has a fixed internal email that is never shown.
+ */
+export const ADMIN_EMAIL = 'admin@main-computer.local';
+export const ADMIN_NAME = 'Administrator';
+
+/** Active administrators, oldest first, with their password hashes. */
+async function activeAdmins(store: Store): Promise<StoredUser[]> {
+  const admins: StoredUser[] = [];
+  for (const u of await store.listUsers()) {
+    if (u.role !== 'admin' || !u.active) continue;
+    const stored = await store.getUserByEmail(u.email);
+    if (stored) admins.push(stored);
+  }
+  return admins.sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')));
+}
+
+/**
+ * The active administrator a password belongs to. Sign-in sends no email (one admin password);
+ * installs from before kept named admins, so every active admin's password is accepted. With an
+ * email (older callers, tests), only that account is checked.
+ */
+export async function findAdmin(
+  store: Store,
+  email: string | undefined,
+  password: string,
+): Promise<StoredUser | null> {
+  const key = String(email ?? '')
+    .trim()
+    .toLowerCase();
+  const candidates = key ? [await store.getUserByEmail(key)] : await activeAdmins(store);
+  for (const u of candidates) {
+    if (u && u.role === 'admin' && u.active && (await verifyPassword(password, u.passwordHash))) {
+      return u;
+    }
+  }
+  return null;
+}
+
+/** The administrator a recovery code resets: the given email's, or the oldest active admin. */
+export async function adminForRecovery(
+  store: Store,
+  email: string | undefined,
+): Promise<StoredUser | null> {
+  const key = String(email ?? '')
+    .trim()
+    .toLowerCase();
+  if (key) {
+    const u = await store.getUserByEmail(key);
+    return u && u.role === 'admin' && u.active ? u : null;
+  }
+  return (await activeAdmins(store))[0] ?? null;
+}
+
+/** Default companies of a brand-new main computer (an administrator confirms or edits them). */
+export const DEFAULT_COMPANIES: readonly NewCompany[] = [
+  {
+    id: 'dana',
+    name: 'Dana',
+    codeType: 'barcode',
+    serialFormat: '*',
+    active: true,
+    labelSize: { widthMm: 70, heightMm: 35 },
+  },
+  {
+    id: 'tml',
+    name: 'TML',
+    codeType: 'qr',
+    serialFormat: '*',
+    active: true,
+    labelSize: { widthMm: 70, heightMm: 35 },
+  },
+];
+const DEFAULTS_SEEDED = 'defaults_seeded';
+const DEFAULTS_UNCONFIRMED = 'defaults_unconfirmed';
+
+/**
+ * Creates the default companies, ONLY on a brand-new database: never seeded before, and no users,
+ * companies or serials. Called when a computer is set up as a NEW main computer (never on a
+ * backup or a promoted backup, whose data is a copy). Returns whether it seeded.
+ */
+export async function seedDefaultCompanies(store: Store, now: string): Promise<boolean> {
+  if (await store.getMeta(DEFAULTS_SEEDED)) return false;
+  if ((await store.countUsers()) > 0) return false;
+  if ((await store.countCompanies(false)) > 0) return false;
+  if ((await store.countSerials()) > 0) return false;
+  const by: Actor = { uid: 'system', name: 'Setup' };
+  for (const c of DEFAULT_COMPANIES) await store.createCompany(c, by, now);
+  await store.setMeta(DEFAULTS_UNCONFIRMED, JSON.stringify(DEFAULT_COMPANIES.map((c) => c.id)));
+  await store.setMeta(DEFAULTS_SEEDED, now);
+  return true;
+}
+
+async function unconfirmedDefaults(store: Store): Promise<string[]> {
+  try {
+    const ids: unknown = JSON.parse((await store.getMeta(DEFAULTS_UNCONFIRMED)) ?? '[]');
+    return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+async function confirmDefault(store: Store, id: string): Promise<void> {
+  const ids = await unconfirmedDefaults(store);
+  if (ids.includes(id)) {
+    await store.setMeta(DEFAULTS_UNCONFIRMED, JSON.stringify(ids.filter((x) => x !== id)));
+  }
+}
+
 /** Why registering is not possible right now (network-split rule), as a message. */
 const pausedMsg = (state: 'waiting' | 'paused') =>
   msg(state === 'waiting' ? 'cluster.waiting' : 'cluster.paused');
@@ -233,16 +343,24 @@ export function createHandlers(deps: ApiDeps): Handlers {
     },
 
     'auth.login': async ({ email, password }, ctx) => {
-      const key = email.trim().toLowerCase();
+      // The desktop sign-in sends only the admin password (no email): one shared throttle.
+      const key = String(email ?? '')
+        .trim()
+        .toLowerCase();
+      const throttleKey = key || 'admin';
       const now = deps.now().getTime();
-      if (throttle.blocked(key, now)) fail('invalid-credentials', msg('auth.tooManyAttempts'));
-      const user = await store.getUserByEmail(key);
+      if (throttle.blocked(throttleKey, now)) {
+        fail('invalid-credentials', msg('auth.tooManyAttempts'));
+      }
+      const user = key
+        ? await store.getUserByEmail(key)
+        : await findAdmin(store, '', String(password ?? ''));
       // Same answer for "no such user" and "wrong password" (no account discovery).
-      if (!user || !(await verifyPassword(password, user.passwordHash))) {
-        throttle.failed(key, now);
+      if (!user || (key && !(await verifyPassword(password, user.passwordHash)))) {
+        throttle.failed(throttleKey, now);
         return fail('invalid-credentials', msg('auth.invalidCredentials'));
       }
-      throttle.succeeded(key);
+      throttle.succeeded(throttleKey);
       if (!user.active) fail('permission-denied', msg('account.inactive'));
       // Only administrators sign in: scanning needs no sign-in on a paired station.
       if (user.role !== 'admin') fail('permission-denied', msg('auth.adminOnly'));
@@ -257,6 +375,29 @@ export function createHandlers(deps: ApiDeps): Handlers {
         expiresAt,
       });
       return { session, uid: user.uid, email: user.email, idleMinutes };
+    },
+
+    'admin.status': async () => ({ hasAdmin: (await store.countUsers()) > 0 }),
+
+    'admin.create': async ({ password }, ctx) => {
+      // On the main computer itself only, and only before any administrator exists.
+      if (!(ctx.local && ctx.node.isServer)) fail('permission-denied', msg('admin.createOnMain'));
+      if ((await store.countUsers()) > 0) fail('invalid-data', msg('setup.adminExists'));
+      const pw = String(password ?? '');
+      validPassword(pw);
+      await createFirstAdmin(store, { name: ADMIN_NAME, email: ADMIN_EMAIL, password: pw }, iso());
+      return { recoveryCode: await issueRecoveryCode(store) };
+    },
+
+    'admin.changePassword': async ({ currentPassword, newPassword }, ctx) => {
+      const user = ctx.user as StoredUser;
+      if (!(await verifyPassword(String(currentPassword ?? ''), user.passwordHash))) {
+        fail('invalid-credentials', msg('account.currentWrong'));
+      }
+      const pw = String(newPassword ?? '');
+      validPassword(pw);
+      await store.setUserPassword(user.uid, await hashPassword(pw), actorOf(ctx), iso());
+      return null;
     },
 
     'auth.logout': async (_in, ctx) => {
@@ -407,9 +548,18 @@ export function createHandlers(deps: ApiDeps): Handlers {
       if (!created) fail('invalid-data', msg('companies.idExists', { id }));
       return id;
     },
+    'companies.defaults': async () => {
+      const existing = new Set((await store.listCompanies(false)).map((c) => c.id));
+      return (await unconfirmedDefaults(store)).filter((id) => existing.has(id));
+    },
+    'companies.confirmDefault': async ({ id }) => {
+      await confirmDefault(store, String(id ?? ''));
+      return null;
+    },
     'companies.update': async ({ id, input }, ctx) => {
       if (!(await store.getCompany(id))) fail('not-found', msg('errors.notFound'));
       await store.updateCompany(id, companyFromInput(input), actorOf(ctx), iso());
+      await confirmDefault(store, id); // an administrator has looked at it: no longer "please confirm"
       return null;
     },
 
@@ -773,17 +923,9 @@ export function createHandlers(deps: ApiDeps): Handlers {
       if (recoveryThrottle.blocked('recovery', now)) {
         fail('invalid-credentials', msg('auth.tooManyAttempts'));
       }
-      const user = await store.getUserByEmail(
-        String(email ?? '')
-          .trim()
-          .toLowerCase(),
-      );
-      if (
-        !user ||
-        user.role !== 'admin' ||
-        !user.active ||
-        !(await checkRecoveryCode(store, String(code ?? '')))
-      ) {
+      // No email (one admin password): the code resets the oldest active administrator.
+      const user = await adminForRecovery(store, email);
+      if (!user || !(await checkRecoveryCode(store, String(code ?? '')))) {
         recoveryThrottle.failed('recovery', now);
         return fail('invalid-credentials', msg('recovery.wrong'));
       }

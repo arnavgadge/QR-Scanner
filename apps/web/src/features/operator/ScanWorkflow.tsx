@@ -12,6 +12,7 @@ import { OCR_PROVIDER_LABEL } from '../../services/ocr';
 import { USE_MOCK_OCR } from '../../config/ocr';
 import { describeSerialFormatMsg, ocrFormatFeedback } from '../../services/serial/serialFormat';
 import { codeTypeKey } from '../companies/codeTypeLabel';
+import { CompanyBadge } from '../companies/CompanyBadge';
 import { CompanyInfoCard } from '../companies/CompanyInfoCard';
 import { SERIAL_INPUT_ID } from '../preferences';
 import { CameraCapture, type CameraReading } from './CameraCapture';
@@ -29,6 +30,8 @@ interface Props {
 }
 
 const IMAGE_ACCEPT = 'image/*';
+/** The desktop app's scan page: serial, camera, company (if more than one), result, recent. */
+const DESKTOP = import.meta.env.MODE === 'desktop';
 
 /** The warning shown under the form after a camera reading, if any. */
 type CameraWarning = 'scan.checkCameraSerial' | 'scan.cameraUnsure' | null;
@@ -124,7 +127,10 @@ export function ScanWorkflow({ onVerified }: Props) {
     view.step === 'ocr-result' && selected
       ? ocrFormatFeedback(flow.serial, view.reading.text, selected.serialFormat)
       : { mismatch: false, suggestion: null };
-  const showModeToggle = view.step === 'input' || view.step === 'photo-start';
+  // Desktop: the camera button replaces "upload a photo", so there is no mode toggle.
+  const showModeToggle = !DESKTOP && (view.step === 'input' || view.step === 'photo-start');
+  // Desktop: the picker only when there is a choice; the badge always says which company.
+  const showPicker = !DESKTOP || companies.companies.length > 1;
 
   /** Typing in either serial field: only A-Z / 0-9 get in; anything else is refused with a reason. */
   const typeSerial = (raw: string) => {
@@ -198,18 +204,20 @@ export function ScanWorkflow({ onVerified }: Props) {
           e.target.value = '';
         }}
       />
-      <input
-        ref={uploadRef}
-        type="file"
-        accept={IMAGE_ACCEPT}
-        className="hidden"
-        aria-label={t('scan.choosePhotoAria')}
-        data-testid="upload-input"
-        onChange={(e) => {
-          onFile(e.target.files?.[0]);
-          e.target.value = '';
-        }}
-      />
+      {!DESKTOP && (
+        <input
+          ref={uploadRef}
+          type="file"
+          accept={IMAGE_ACCEPT}
+          className="hidden"
+          aria-label={t('scan.choosePhotoAria')}
+          data-testid="upload-input"
+          onChange={(e) => {
+            onFile(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
+      )}
 
       <div className="space-y-4">
         {USE_MOCK_OCR && inPhotoMode && (
@@ -246,28 +254,35 @@ export function ScanWorkflow({ onVerified }: Props) {
 
         {showCompany && (
           <div className="space-y-3">
-            <div>
-              <label htmlFor="company" className="block text-sm font-semibold">
-                {t('common.company')}
-              </label>
-              <select
-                id="company"
-                value={companies.selectedId}
-                onChange={(e) => companies.select(e.target.value)}
-                disabled={busy}
-                className="mt-1 min-h-touch w-full rounded-md border border-line bg-surface px-3 text-base"
-              >
-                {companies.companies.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {t('scan.companyOption', {
-                      company: c.name,
-                      type: msg(codeTypeKey(c.codeType)),
-                    })}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {selected && <CompanyInfoCard company={selected} />}
+            {showPicker && (
+              <div>
+                <label htmlFor="company" className="block text-sm font-semibold">
+                  {t('common.company')}
+                </label>
+                <select
+                  id="company"
+                  value={companies.selectedId}
+                  onChange={(e) => companies.select(e.target.value)}
+                  disabled={busy}
+                  className="mt-1 min-h-touch w-full rounded-md border border-line bg-surface px-3 text-base"
+                >
+                  {companies.companies.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {t('scan.companyOption', {
+                        company: c.name,
+                        type: msg(codeTypeKey(c.codeType)),
+                      })}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {selected &&
+              (DESKTOP ? (
+                <CompanyBadge company={selected} />
+              ) : (
+                <CompanyInfoCard company={selected} />
+              ))}
           </div>
         )}
 

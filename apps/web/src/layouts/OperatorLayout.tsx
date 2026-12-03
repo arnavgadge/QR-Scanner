@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet } from 'react-router-dom';
 import { ConnectionBanner } from '../components/common/ConnectionBanner';
 import { UserMenu } from '../features/auth';
 import { DisplayControls } from '../features/preferences';
@@ -13,6 +13,7 @@ const link = ({ isActive }: { isActive: boolean }) =>
     isActive ? 'bg-action text-on-accent' : 'text-ink hover:bg-action-soft'
   }`;
 
+/** Web app operator shell. (The desktop app uses desktop/HomeLayout.) */
 export function OperatorLayout() {
   const auth = useAuth();
   const { t } = useI18n();
@@ -52,15 +53,6 @@ export function OperatorLayout() {
           </div>
           <div className="ml-auto flex items-center gap-4">
             <DisplayControls />
-            {import.meta.env.MODE === 'desktop' && (
-              <Link
-                to="/station"
-                className="inline-flex min-h-touch items-center rounded-md px-3 font-semibold text-ink underline hover:bg-action-soft"
-                data-testid="this-computer-link"
-              >
-                {t('nav.thisComputer')}
-              </Link>
-            )}
             <span aria-hidden="true" className="h-8 w-px bg-line" />
             <UserMenu />
           </div>

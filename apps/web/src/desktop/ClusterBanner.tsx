@@ -47,11 +47,11 @@ export default function ClusterBanner() {
         </p>
       ))}
       <div className="flex flex-wrap gap-x-6">
-        <Link to="/admin/stations" className="inline-flex min-h-touch items-center underline">
+        <Link to="/settings/backup" className="inline-flex min-h-touch items-center underline">
           {t('backup.open')}
         </Link>
         {s.otherSystems.length > 0 && (
-          <Link to="/station" className="inline-flex min-h-touch items-center underline">
+          <Link to="/settings/computer" className="inline-flex min-h-touch items-center underline">
             {t('reset.open')}
           </Link>
         )}

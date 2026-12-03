@@ -36,9 +36,15 @@ import { lanAddresses, ServerBrowser, type FoundServer } from '../net/discovery'
 import { ServerLink, type DiscoverySource } from '../node/link';
 import { Replica } from '../node/replica';
 import { httpsPairTransport, pairWithServer } from '../node/pairingClient';
-import { checkRecoveryCode, issueRecoveryCode } from '../server/api';
+import {
+  adminForRecovery,
+  checkRecoveryCode,
+  findAdmin,
+  issueRecoveryCode,
+  seedDefaultCompanies,
+} from '../server/api';
 import { loadOrCreateIdentity } from '../server/certificate';
-import { hashPassword, MIN_PASSWORD_LENGTH, verifyPassword } from '../server/secrets';
+import { hashPassword, MIN_PASSWORD_LENGTH } from '../server/secrets';
 import { startServer, type RunningServer } from '../server/server';
 import { SqliteStore } from '../server/store';
 import { describeError, logger } from '../log';
@@ -300,11 +306,12 @@ export class Runtime {
 
   // ---------------- first-run setup ----------------
 
-  async setupServer(admin: {
-    name: string;
-    email: string;
-    password: string;
-  }): Promise<WireResult<{ recoveryCode: string }>> {
+  /**
+   * First launch as the main computer: no administrator yet (the first "Admin" click creates the
+   * password), this computer's own station named "Main computer" and ready, and on a brand-new
+   * database the default companies. The app then opens straight on the scan page.
+   */
+  async setupServer(): Promise<WireResult<null>> {
     try {
       if (this.config.mode) throw new AppError('invalid-data', msg('setup.adminExists'));
       // One main computer per network: look first.
@@ -317,16 +324,20 @@ export class Runtime {
       }
       log.info('setting up this computer as the main computer');
       const server = await this.startOwnServer();
-      let recoveryCode: string;
+      let creds: Awaited<ReturnType<RunningServer['createServerStation']>>;
       try {
-        if (!(await server.hasAdmin())) await server.createFirstAdmin(admin);
-        recoveryCode = await issueRecoveryCode(server.store);
+        // Only a brand-new main computer database gets the defaults (never a copy or a backup).
+        if (await seedDefaultCompanies(server.store, new Date().toISOString())) {
+          log.info('default companies created (Dana, TML): an administrator confirms them');
+        }
+        creds = await server.createServerStation();
+        // This computer's own station needs no setup screen.
+        await server.store.updateNode(creds.nodeId, { name: 'Main computer', operatorName: '' });
       } catch (e) {
         await server.close();
         throw e;
       }
       this.server = server;
-      const creds = await server.createServerStation();
       this.config = storeStation(
         { ...this.config, mode: 'server', stationName: 'Main computer' },
         { ...creds, serverId: server.serverId, certPem: server.certPem },
@@ -335,7 +346,7 @@ export class Runtime {
       this.save();
       this.startStationLink();
       this.watchForOtherSystems();
-      return ok({ recoveryCode });
+      return ok(null);
     } catch (e) {
       return wireError(e);
     }
@@ -576,19 +587,12 @@ export class Runtime {
         throw new AppError('invalid-data', msg('promote.noCopy'));
       this.attempts.check();
 
-      const user = await store.getUserByEmail(
-        String(input.email ?? '')
-          .trim()
-          .toLowerCase(),
-      );
+      // One admin password: no email needed (an email, if given, picks that admin).
       const usingCode = !!input.recoveryCode;
-      const valid =
-        !!user &&
-        user.role === 'admin' &&
-        user.active &&
-        (usingCode
-          ? await checkRecoveryCode(store, input.recoveryCode!)
-          : await verifyPassword(String(input.password ?? ''), user.passwordHash));
+      const user = usingCode
+        ? await adminForRecovery(store, input.email)
+        : await findAdmin(store, input.email, String(input.password ?? ''));
+      const valid = !!user && (!usingCode || (await checkRecoveryCode(store, input.recoveryCode!)));
       if (!valid) {
         this.attempts.failed();
         throw new AppError(
@@ -690,7 +694,7 @@ export class Runtime {
    * here after the backup last confirmed, then turns this computer into a station (its own pairing
    * is kept: the new main computer has the same station records).
    */
-  async handover(input: { email: string; password: string }): Promise<WireResult<HandoverResult>> {
+  async handover(input: { email?: string; password: string }): Promise<WireResult<HandoverResult>> {
     if (this.busy) return wireError(new AppError('invalid-data', msg('errors.generic')));
     this.busy = true;
     let temp: ServerLink | null = null;
@@ -723,7 +727,7 @@ export class Runtime {
         throw new AppError('server-unreachable', msg('cluster.newMainUnreachable'));
       }
       const { session } = await temp.call('auth.login', {
-        email: input.email,
+        email: input.email ?? '',
         password: input.password,
       });
       const records = server.store.pendingHandover();

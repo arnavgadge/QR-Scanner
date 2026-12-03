@@ -15,7 +15,6 @@ import { RecoveryCodeNotice } from '../RecoveryCodeNotice';
 export default function PromotePage() {
   const { t, text, dateTime } = useI18n();
   const [info, setInfo] = useState<DesktopInfo | null>(null);
-  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [useCode, setUseCode] = useState(false);
   const [code, setCode] = useState('');
@@ -63,7 +62,6 @@ export default function PromotePage() {
     setBusy(true);
     setError(null);
     const r = await desktopBridge()!.promote({
-      email,
       ...(useCode ? { recoveryCode: code, newPassword } : { password }),
       understood: needTick && understood,
     });
@@ -112,14 +110,6 @@ export default function PromotePage() {
         noValidate
         className="space-y-4 rounded-lg border border-line bg-surface p-5"
       >
-        <TextField
-          label={t('login.email')}
-          type="email"
-          autoComplete="username"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          disabled={busy}
-        />
         {useCode ? (
           <>
             <TextField
@@ -186,7 +176,7 @@ export default function PromotePage() {
           {busy ? t('promote.working') : t('promote.button')}
         </Button>
       </form>
-      <Link to="/station" className="inline-flex min-h-touch items-center underline">
+      <Link to="/" className="inline-flex min-h-touch items-center underline">
         {t('promote.cancel')}
       </Link>
     </section>

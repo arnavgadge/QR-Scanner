@@ -17,6 +17,8 @@ import { logError } from '../../utils/log';
 import { PrintableLabel } from '../printing/PrintableLabel';
 import { reprintLabelData } from './reprintLabelData';
 
+const DESKTOP = import.meta.env.MODE === 'desktop';
+
 interface Props {
   companyId: string;
   serial: string;
@@ -130,13 +132,14 @@ export function ReprintLabel({ companyId, serial, large = false }: Props) {
 
   const submitSignIn = async (e: FormEvent) => {
     e.preventDefault();
-    if (!email.trim() || !password) {
+    // Desktop: one admin password (no email).
+    if ((!DESKTOP && !email.trim()) || !password) {
       setPhase({ step: 'sign-in', error: msg('login.passwordRequired') });
       return;
     }
     setPhase({ step: 'working' });
     try {
-      await auth.signIn(email.trim(), password);
+      await auth.signIn(DESKTOP ? '' : email.trim(), password);
       signedInHere.current = true;
       setPassword('');
     } catch (err) {
@@ -170,20 +173,23 @@ export function ReprintLabel({ companyId, serial, large = false }: Props) {
         >
           <p className="font-semibold">{t('reprint.signInTitle')}</p>
           <p className="text-sm text-ink-muted">{t('reprint.signInHelp')}</p>
+          {!DESKTOP && (
+            <TextField
+              label={t('login.email')}
+              type="email"
+              autoComplete="off"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoFocus
+            />
+          )}
           <TextField
-            label={t('login.email')}
-            type="email"
-            autoComplete="off"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            autoFocus
-          />
-          <TextField
-            label={t('login.password')}
+            label={DESKTOP ? t('admin.password') : t('login.password')}
             type="password"
             autoComplete="off"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            autoFocus={DESKTOP}
           />
           {phase.error && (
             <p role="alert" className="text-sm font-semibold text-danger">

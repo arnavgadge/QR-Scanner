@@ -13,7 +13,6 @@ import type { HandoverResult } from './protocol';
  */
 export function RetiredScreen() {
   const { t, text, number } = useI18n();
-  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Text | null>(null);
@@ -23,7 +22,7 @@ export function RetiredScreen() {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const r = await desktopBridge()!.handover({ email, password });
+    const r = await desktopBridge()!.handover({ password });
     setBusy(false);
     if (r.ok) setDone(r.data);
     else setError(r.error.msg ?? r.error.message);
@@ -56,14 +55,6 @@ export function RetiredScreen() {
           className="space-y-4 rounded-lg border border-line bg-surface p-5"
         >
           <p className="font-semibold">{t('retired.next')}</p>
-          <TextField
-            label={t('login.email')}
-            type="email"
-            autoComplete="username"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            disabled={busy}
-          />
           <TextField
             label={t('promote.adminPassword')}
             type="password"

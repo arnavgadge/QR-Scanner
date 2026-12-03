@@ -218,9 +218,13 @@ describe('reprinting an already registered serial (item 8)', () => {
   });
 
   it('the find-serial page and reprints exist only in the desktop app', () => {
-    const router = read('src/app/router.tsx');
-    expect(router).toMatch(
-      /MODE === 'desktop'[\s\S]*'\/admin\/find'[\s\S]*desktop\/pages\/FindSerialPage/,
+    const routes = read('src/app/routes.tsx');
+    const [desktop, web] = routes.split('export function webRoutes');
+    expect(desktop).toMatch(/export function desktopRoutes[\s\S]*desktop\/pages\/FindSerialPage/);
+    expect(web).not.toMatch(/FindSerialPage/);
+    // router.tsx picks the desktop routes only in the desktop build.
+    expect(read('src/app/router.tsx')).toMatch(
+      /MODE === 'desktop' \? desktopRoutes\(\) : webRoutes\(\)/,
     );
     const panel = read('src/features/operator/ResultPanel.tsx');
     expect(panel).toMatch(/capabilities\.serialLookup && \(/);
@@ -265,10 +269,10 @@ describe('admin administration architecture (Phase 9)', () => {
   });
 
   it('admin routes are guarded by RequireAdmin', () => {
-    const router = read('src/app/router.tsx');
-    expect(router).toMatch(/RequireAdmin/);
+    const routes = read('src/app/routes.tsx');
+    expect(routes).toMatch(/RequireAdmin/);
     for (const p of ['import', 'export', 'companies', 'users', 'history']) {
-      expect(router).toContain(p);
+      expect(routes).toContain(p);
     }
   });
 

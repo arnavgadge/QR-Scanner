@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { dataService } from '../../data';
 import { errorText, toAppError } from '../../services/errors';
+import { pickCompany, readLastCompany, rememberCompany } from './lastCompany';
 import {
   CompaniesContext,
   type CompaniesContextValue,
@@ -18,6 +19,14 @@ export function CompaniesShell() {
   const [selectedId, setSelectedId] = useState('');
 
   const [attempt, setAttempt] = useState(0);
+  const remember = dataService.capabilities.stationScanning;
+  const select = useCallback(
+    (id: string) => {
+      setSelectedId(id);
+      if (remember) rememberCompany(id);
+    },
+    [remember],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -26,10 +35,9 @@ export function CompaniesShell() {
       .then((companies) => {
         if (cancelled) return;
         setState({ status: 'ready', companies });
-        // Keep the current selection if it still exists; otherwise fall back to the first company.
-        setSelectedId((prev) =>
-          companies.some((c) => c.id === prev) ? prev : (companies[0]?.id ?? ''),
-        );
+        // Keep the current selection if it still exists; on the desktop app, otherwise the company
+        // last used on this computer; otherwise the first company.
+        setSelectedId((prev) => pickCompany(companies, prev, remember ? readLastCompany() : null));
       })
       .catch((e: unknown) => {
         if (cancelled) return;
@@ -41,7 +49,7 @@ export function CompaniesShell() {
     return () => {
       cancelled = true;
     };
-  }, [attempt]);
+  }, [attempt, remember]);
 
   const reload = useCallback(() => {
     setState({ status: 'loading' });
@@ -54,10 +62,10 @@ export function CompaniesShell() {
       selectedId,
       selected:
         state.status === 'ready' ? state.companies.find((c) => c.id === selectedId) : undefined,
-      select: setSelectedId,
+      select,
       reload,
     }),
-    [state, selectedId, reload],
+    [state, selectedId, select, reload],
   );
 
   return (

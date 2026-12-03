@@ -16,7 +16,8 @@ import type { DiscoverySource } from '../src/node/link';
 import { waitFor } from './helpers';
 
 const VERSION = '1.0.0-test';
-const ADMIN = { name: 'Ada Admin', email: 'admin@example.test', password: 'adminpass1' };
+// One admin password (no email): created with the first "Admin" click on the main computer.
+const ADMIN = { password: 'adminpass1' };
 // Long enough to outlast a pause of the shared test process (see cluster.test.ts).
 const HEARTBEAT = 500;
 const LEASE = 2_500;
@@ -140,14 +141,14 @@ const settle = () => new Promise((r) => setTimeout(r, LEASE + 200));
 const online = (c: Computer) => c.rt.info().connection === 'online';
 
 async function signIn(c: Computer, password = ADMIN.password) {
-  ok(await c.rt.call('auth.login', { email: ADMIN.email, password }));
+  ok(await c.rt.call('auth.login', { email: '', password }));
 }
 
 async function setUpMain(name = 'main', network: FakeNetwork = net) {
   const main = computer(name, undefined, network);
-  const { recoveryCode } = ok(await main.rt.setupServer(ADMIN));
+  ok(await main.rt.setupServer());
   await waitFor(() => online(main), 10_000, 'main online');
-  ok(await main.rt.call('station.setup', { name: 'Main desk', operatorName: '' }));
+  const { recoveryCode } = ok(await main.rt.call('admin.create', { password: ADMIN.password }));
   await signIn(main);
   ok(
     await main.rt.call('companies.create', {
@@ -226,16 +227,18 @@ describe('promotion', () => {
     );
 
     // Wrong password: refused, nothing changes.
-    expect(
-      await b.c.rt.promote({ email: ADMIN.email, password: 'wrong-pass', understood: true }),
-    ).toMatchObject({ ok: false, error: { code: 'invalid-credentials' } });
+    expect(await b.c.rt.promote({ password: 'wrong-pass', understood: true })).toMatchObject({
+      ok: false,
+      error: { code: 'invalid-credentials' },
+    });
     expect(b.c.rt.info().role).toBe('backup');
     expect(main.rt.runningServer!.cluster.role).toBe('main');
 
     // Right password; the main computer is reachable, so no "recent serials may be missing" tick.
-    expect(
-      await b.c.rt.promote({ email: ADMIN.email, password: ADMIN.password, understood: false }),
-    ).toEqual({ ok: true, data: { recoveryCode: null } });
+    expect(await b.c.rt.promote({ password: ADMIN.password, understood: false })).toEqual({
+      ok: true,
+      data: { recoveryCode: null },
+    });
     expect(b.c.rt.info()).toMatchObject({ mode: 'server', role: 'main', term: 2 });
     expect(main.rt.info().role).toBe('retired');
 
@@ -276,7 +279,6 @@ describe('promotion', () => {
     expect(info.backupCopy?.lastCopiedAt).not.toBeNull(); // "Last copied at …"
     expect(
       await b.c.rt.promote({
-        email: ADMIN.email,
         recoveryCode: 'AAAA-BBBB-CCCC-DDDD-EEEE',
         newPassword: 'newpass123',
         understood: true,
@@ -285,7 +287,6 @@ describe('promotion', () => {
     // Not ticked: refused (recent serials may be missing).
     expect(
       await b.c.rt.promote({
-        email: ADMIN.email,
         recoveryCode,
         newPassword: 'newpass123',
         understood: false,
@@ -294,7 +295,6 @@ describe('promotion', () => {
     // Ticked, with the recovery code (forgotten password): promoted, new password, new code.
     const done = ok(
       await b.c.rt.promote({
-        email: ADMIN.email,
         recoveryCode: recoveryCode.toLowerCase().replace(/-/g, ' '),
         newPassword: 'newpass123',
         understood: true,
@@ -322,15 +322,61 @@ describe('a backup that never received a complete copy', () => {
     copy.close();
     await waitFor(() => b.c.rt.info().backupCopy?.everComplete === false, 5_000, 'incomplete');
 
-    expect(
-      await b.c.rt.promote({ email: ADMIN.email, password: ADMIN.password, understood: false }),
-    ).toMatchObject({ ok: false, error: { msg: { key: 'promote.mustConfirm' } } });
+    expect(await b.c.rt.promote({ password: ADMIN.password, understood: false })).toMatchObject({
+      ok: false,
+      error: { msg: { key: 'promote.mustConfirm' } },
+    });
     // Refused before anything happened: the main computer is still the main computer.
     expect(main.rt.runningServer!.cluster.role).toBe('main');
     expect(b.c.rt.info().role).toBe('backup');
 
-    ok(await b.c.rt.promote({ email: ADMIN.email, password: ADMIN.password, understood: true }));
+    ok(await b.c.rt.promote({ password: ADMIN.password, understood: true }));
     expect(b.c.rt.info()).toMatchObject({ role: 'main', term: 2 });
+  });
+});
+
+describe('default companies are never created on a backup or a promoted backup', () => {
+  it("the backup and the promoted backup keep exactly the main computer's companies", async () => {
+    const { main } = await setUpMain();
+    // The administrator renamed one default company and switched the other off.
+    ok(
+      await main.rt.call('companies.update', {
+        id: 'dana',
+        input: { name: 'Dana Ltd', codeType: 'barcode', serialFormat: '*', active: true },
+      }),
+    );
+    ok(
+      await main.rt.call('companies.update', {
+        id: 'tml',
+        input: { name: 'TML', codeType: 'qr', serialFormat: '*', active: false },
+      }),
+    );
+    const b = await addStation(main, 'Backup');
+    const s = await addStation(main, 'S1');
+    await makeBackup(main, b.nodeId, b.c);
+    await settle();
+
+    const companiesOf = async (file: string) => {
+      const store = new SqliteStore(file);
+      try {
+        return (await store.listCompanies(false))
+          .map((c) => `${c.id}:${c.name}:${c.active ? 'on' : 'off'}`)
+          .sort();
+      } finally {
+        store.close();
+      }
+    };
+    const expected = ['company-a:Company A:on', 'dana:Dana Ltd:on', 'tml:TML:off'];
+    // The backup's copy (complete, see makeBackup): the main computer's companies, nothing added.
+    expect(await companiesOf(join(b.c.dir, 'server', 'serials.db'))).toEqual(expected);
+
+    ok(await b.c.rt.promote({ password: ADMIN.password, understood: true }));
+    expect(b.c.rt.info()).toMatchObject({ role: 'main' });
+    await waitFor(() => online(s.c), 10_000, 'station follows the new main computer');
+    // The promoted backup: still exactly those companies (no new "Dana" or "TML").
+    const listed = ok(await s.c.rt.call('companies.active', {}));
+    expect(listed.map((c) => c.name).sort()).toEqual(['Company A', 'Dana Ltd']);
+    expect(await companiesOf(join(b.c.dir, 'server', 'serials.db'))).toEqual(expected);
   });
 });
 
@@ -357,7 +403,7 @@ describe('the former main computer comes back', () => {
     running.delete(main.rt);
     const backup = computer('Backup', backupSaved);
     await backup.rt.start();
-    ok(await backup.rt.promote({ email: ADMIN.email, password: ADMIN.password, understood: true }));
+    ok(await backup.rt.promote({ password: ADMIN.password, understood: true }));
     await waitFor(() => online(s1.c) && s1.c.rt.info().term === 2, 10_000, 'S1 switched');
     await waitFor(() => online(s2.c) && s2.c.rt.info().term === 2, 10_000, 'S2 switched');
     await settle();
@@ -377,13 +423,13 @@ describe('the former main computer comes back', () => {
     expect(await result(s1.c, '13WAA000000022')).toMatchObject({ result: 'new' }); // new main OK
 
     // Wrong password: nothing happens.
-    expect(await old.rt.handover({ email: ADMIN.email, password: 'wrong-pass' })).toMatchObject({
+    expect(await old.rt.handover({ password: 'wrong-pass' })).toMatchObject({
       ok: false,
       error: { code: 'invalid-credentials' },
     });
     expect(old.rt.info().role).toBe('retired');
 
-    const handed = ok(await old.rt.handover({ email: ADMIN.email, password: ADMIN.password }));
+    const handed = ok(await old.rt.handover({ password: ADMIN.password }));
     expect(handed).toMatchObject({ serialsAdded: 1, conflicts: 1 });
     expect(handed.scansAdded).toBeGreaterThanOrEqual(2);
     expect(old.rt.info()).toMatchObject({ mode: 'node', role: 'station' });
@@ -414,7 +460,7 @@ describe('one main computer per network', () => {
   it('setting up a second main computer on the same network is blocked', async () => {
     await setUpMain('Office PC');
     const second = computer('Workshop PC');
-    const r = await second.rt.setupServer(ADMIN);
+    const r = await second.rt.setupServer();
     expect(r).toMatchObject({
       ok: false,
       error: { msg: { key: 'setup.mainExists', params: { name: 'Office PC' } } },

@@ -19,7 +19,6 @@ export default function RecoverPage() {
   const { t, text } = useI18n();
   const navigate = useNavigate();
   const [info, setInfo] = useState<DesktopInfo | null>(null);
-  const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
@@ -33,7 +32,7 @@ export default function RecoverPage() {
 
   if (newCode) {
     return (
-      <RecoveryCodeNotice code={newCode} onDone={() => navigate('/login', { replace: true })} />
+      <RecoveryCodeNotice code={newCode} onDone={() => navigate('/admin', { replace: true })} />
     );
   }
 
@@ -46,7 +45,7 @@ export default function RecoverPage() {
     setBusy(true);
     setError(null);
     try {
-      const r = await desktopCall('auth.recover', { email, code, newPassword: password });
+      const r = await desktopCall('auth.recover', { email: '', code, newPassword: password });
       setNewCode(r.recoveryCode);
     } catch (err) {
       setError(errorText(toAppError(err)));
@@ -67,14 +66,6 @@ export default function RecoverPage() {
       ) : (
         <form onSubmit={(e) => void submit(e)} noValidate className="space-y-4">
           <p className="text-ink-muted">{t('recovery.resetHelp')}</p>
-          <TextField
-            label={t('login.email')}
-            type="email"
-            autoComplete="username"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            disabled={busy}
-          />
           <TextField
             label={t('recovery.code')}
             value={code}
@@ -110,7 +101,7 @@ export default function RecoverPage() {
           </Button>
         </form>
       )}
-      <Link to="/login" className="inline-flex min-h-touch items-center underline">
+      <Link to="/admin" className="inline-flex min-h-touch items-center underline">
         {t('recovery.backToSignIn')}
       </Link>
     </section>

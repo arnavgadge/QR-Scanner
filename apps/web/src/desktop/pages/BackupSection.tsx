@@ -10,8 +10,8 @@ import type { PairedNode } from '../protocol';
 import { RecoveryCodeNotice } from '../RecoveryCodeNotice';
 import { useClusterStatus } from '../useClusterStatus';
 
-/** Admin › Stations: the backup main computer, its state, and the recovery code. */
-export function BackupSection({ nodes, isServer }: { nodes: PairedNode[]; isServer: boolean }) {
+/** Settings › Backup computer: the backup main computer and its state. */
+export function BackupSection({ nodes }: { nodes: PairedNode[] }) {
   const { t, text, dateTime } = useI18n();
   const status = useClusterStatus();
   const [choice, setChoice] = useState('');
@@ -217,14 +217,12 @@ export function BackupSection({ nodes, isServer }: { nodes: PairedNode[]; isServ
           {text(message.text)}
         </p>
       )}
-
-      {isServer && <NewRecoveryCode />}
     </section>
   );
 }
 
 /** On the main computer itself: a new recovery code (the previous one stops working). */
-function NewRecoveryCode() {
+export function NewRecoveryCode() {
   const { t, text } = useI18n();
   const [code, setCode] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);

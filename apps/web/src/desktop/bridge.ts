@@ -47,7 +47,8 @@ export interface DesktopInfo {
 }
 
 export interface PromoteInput {
-  email: string;
+  /** Not asked any more (one admin password); an email, if given, picks that administrator. */
+  email?: string;
   /** The administrator's password, or the recovery code with a new password. */
   password?: string;
   recoveryCode?: string;
@@ -105,12 +106,11 @@ export interface DesktopBridge {
   on(listener: (event: DesktopEvent) => void): () => void;
 
   // ---- first-run setup ----
-  /** Returns the admin password recovery code (shown once). */
-  setupServer(admin: {
-    name: string;
-    email: string;
-    password: string;
-  }): Promise<WireResult<{ recoveryCode: string }>>;
+  /**
+   * This computer becomes the main computer: no administrator yet (the first "Admin" click
+   * creates the password), the default companies on a brand-new database.
+   */
+  setupServer(): Promise<WireResult<null>>;
   startDiscovery(): Promise<void>;
   stopDiscovery(): Promise<void>;
   /** Pairs with the 6-digit code; the station is named on the station setup screen next. */
@@ -131,7 +131,7 @@ export interface DesktopBridge {
    * station (re-using this computer's pairing). Confirmed with an administrator's password.
    */
   handover(input: {
-    email: string;
+    email?: string;
     password: string;
   }): Promise<WireResult<import('./protocol').HandoverResult>>;
 
@@ -139,10 +139,12 @@ export interface DesktopBridge {
   call<K extends OpName>(op: K, input: OpIn<K>): Promise<WireResult<OpOut<K>>>;
   signedIn(): Promise<SignedIn | null>;
 
-  // ---- printing on this station ----
+  // ---- printing on this station (the choice is saved on this computer only) ----
   listPrinters(): Promise<string[]>;
+  /** null = none chosen (Windows' default printer is used). */
   getPrinter(): Promise<string | null>;
-  setPrinter(name: string): Promise<void>;
+  /** '' = back to Windows' default printer. Administrators only. */
+  setPrinter(name: string): Promise<WireResult<null>>;
   /** Prints the page's current print layout silently on the chosen printer, at this paper size. */
   printLabel(sizeMm: { width: number; height: number }): Promise<WireResult<null>>;
 

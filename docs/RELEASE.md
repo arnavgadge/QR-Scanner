@@ -120,6 +120,10 @@ Record the results:
 | 2 | Desktop/Start menu shortcut has the VICIMUS icon and the name "VICIMUS Serial Station" | | |
 | 3 | `C:\Program Files\VICIMUS Serial Station\VICIMUS Serial Station.exe` › Properties › Details: product name, version X.Y.Z, VICIMUS icon | | |
 | 4 | App opens | | |
+| 4a | Main: one click on **Main computer** → straight on the scan page (no admin form, no station name). Station: pairing code → station name → scan page. Every later start: the scan page, no sign-in | | |
+| 4b | Scan page shows only: serial input, Scan with camera, company badge (and picker when there are 2+ companies), result, recent scans, navbar (name, connection, language, **Admin**). No company, label, printer or station settings anywhere without the admin password | | |
+| 4c | Main: first **Admin** click asks to **create the admin password** (8+ characters), shows the recovery code once, then Settings. Station before that: "create it on the main computer first". Afterwards: a password-only sign-in; **Logout** and the 15-minute auto sign-out return to the scan page | | |
+| 4d | Settings › Companies shows **Dana** (barcode) and **TML** (QR), 70 × 35 mm, marked "Default, please confirm" until confirmed or edited. Labels & printer: no printer chosen = Windows default; the choice and **Test print** work on each computer separately | | |
 | 5 | Firewall: `netsh advfirewall firewall show rule name="VICIMUS Serial Station (TCP)"` and `"… (mDNS)"` exist, Profiles `Domain,Private` | | |
 | 6 | Main: after setup, `%APPDATA%\VICIMUS Serial Station\server\serials.db` exists | | — |
 | 7 | **Station finds the main computer automatically** (no IP typed) | — | |
@@ -128,9 +132,9 @@ Record the results:
 | 10 | **Scan the same serial again: the duplicate is caught** | — | |
 | 11 | **A label prints** on the station's printer | — | |
 | 12 | Camera OCR: "Scan with camera" reads a serial, **and** `%APPDATA%\VICIMUS Serial Station\logs\app.log` has no `the camera model could not be loaded` line. Also: Settings › Apps lists "Microsoft Visual C++ 2015-2022 Redistributable (x64)", and `C:\Program Files\VICIMUS Serial Station\installer.log` says the runtime was installed (exit code 0, 1638 or 3010) | | |
-| 13 | Admin › Stations › This computer › **Export diagnostics**: the zip appears on the Desktop; **open it in Windows Explorer** (double-click). It holds `logs\app.log`, `installer.log`, `info.json`, `stations.json`, `counts.json`, and no `serials.db` and no serials | | |
-| 14 | Version shown at the bottom of the admin pages | | |
-| 15 | Set the network to **Public**, restart the app: the red banner names the network; set it back to Private: the banner goes within 5 minutes | | |
+| 13 | Admin › Settings › This computer › **Export diagnostics**: the zip appears on the Desktop; **open it in Windows Explorer** (double-click). It holds `logs\app.log`, `installer.log`, `info.json`, `stations.json`, `counts.json`, and no `serials.db` and no serials | | |
+| 14 | Version shown at the bottom of the Settings pages | | |
+| 15 | Set the network to **Public**, restart the app, open Settings: the red banner names the network; set it back to Private: the banner goes within 5 minutes | | |
 | 16 | Main: restart Windows: the app starts in the tray by itself (Start with Windows) | | — |
 | 17 | Double-click the shortcut while running: the same window comes to the front, no second copy | | |
 | 18 | Install a **newer version** (test build) over it: records and pairing still there | | |

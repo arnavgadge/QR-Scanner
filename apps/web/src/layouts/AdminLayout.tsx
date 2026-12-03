@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { ConnectionBanner } from '../components/common/ConnectionBanner';
 import { UserMenu } from '../features/auth';
@@ -9,16 +9,6 @@ import type { MessageKey } from '../i18n';
 /** Brand name: a proper name, shown as-is in every language. */
 const BRAND = 'Windals';
 
-/** Desktop: backup offline / choose a new backup / registering paused (not in the web build). */
-const ClusterBanner =
-  import.meta.env.MODE === 'desktop' ? lazy(() => import('../desktop/ClusterBanner')) : null;
-/** Desktop: Windows marks the network Public (computers can't find each other). */
-const NetworkBanner =
-  import.meta.env.MODE === 'desktop' ? lazy(() => import('../desktop/NetworkBanner')) : null;
-/** Desktop: the app version, for support. */
-const AppVersionFooter =
-  import.meta.env.MODE === 'desktop' ? lazy(() => import('../desktop/AppVersionFooter')) : null;
-
 const items: { to: string; label: MessageKey; end?: boolean }[] = [
   { to: '/admin', label: 'nav.adminDashboard', end: true },
   { to: '/admin/import', label: 'nav.adminImport' },
@@ -26,14 +16,6 @@ const items: { to: string; label: MessageKey; end?: boolean }[] = [
   { to: '/admin/companies', label: 'nav.adminCompanies' },
   { to: '/admin/users', label: 'nav.adminUsers' },
   { to: '/admin/history', label: 'nav.adminHistory' },
-  ...(import.meta.env.MODE === 'desktop'
-    ? [
-        { to: '/admin/find', label: 'nav.findSerial' as MessageKey },
-        { to: '/admin/patterns', label: 'nav.patterns' as MessageKey },
-        { to: '/admin/stations', label: 'nav.stations' as MessageKey },
-        { to: '/station', label: 'nav.thisComputer' as MessageKey },
-      ]
-    : []),
 ];
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
@@ -41,7 +23,7 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
     isActive ? 'bg-action text-on-accent' : 'text-ink hover:bg-action-soft'
   }`;
 
-/** Admin shell: sidebar on large screens, a collapsible menu on small ones. */
+/** Web app admin shell: sidebar on large screens, a collapsible menu on small ones. (The desktop app uses desktop/settings.) */
 export function AdminLayout() {
   const [open, setOpen] = useState(false);
   const { t } = useI18n();
@@ -99,22 +81,7 @@ export function AdminLayout() {
       </aside>
       <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 py-6">
         <ConnectionBanner />
-        {NetworkBanner && (
-          <Suspense fallback={null}>
-            <NetworkBanner />
-          </Suspense>
-        )}
-        {ClusterBanner && (
-          <Suspense fallback={null}>
-            <ClusterBanner />
-          </Suspense>
-        )}
         <Outlet />
-        {AppVersionFooter && (
-          <Suspense fallback={null}>
-            <AppVersionFooter />
-          </Suspense>
-        )}
       </main>
     </div>
   );

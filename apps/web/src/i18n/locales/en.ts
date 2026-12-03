@@ -862,7 +862,7 @@ export const en = {
   'promote.cancel': 'Cancel',
   'recovery.title': 'Admin password recovery code',
   'recovery.explain':
-    'If the administrator password is ever forgotten, this code sets a new one. It works on the main computer and on the backup. Write it down and keep it somewhere safe, away from this computer.',
+    'If the administrator password is ever forgotten, this code sets a new one. It works on the main computer and on the backup. Write it down and give it to the owner or supervisor (not the operators); keep it away from this computer.',
   'recovery.once':
     'This code is shown only now. Each code works once; a new one is given after it is used.',
   'recovery.noted': 'I have written down the recovery code',
@@ -910,6 +910,50 @@ export const en = {
     'More than one main computer was found on this network. Ask an administrator which one to pair with.',
   'cluster.otherSystem':
     'Another main computer is on this network ({name}). It belongs to a different system and shares no data with this one. A network should have only one main computer: ask an administrator to set the other one up as a station.',
+  'nav.main': 'Main',
+  'nav.settings': 'Settings',
+  'nav.logout': 'Logout',
+  'setup.serverConfirm':
+    'This computer will keep all the records. The app opens straight on the scan page; the administrator password is created later, with the first click on "Admin".',
+  'setup.startMain': 'Make this the main computer',
+  'admin.backToScan': 'Back to scanning',
+  'admin.createTitle': 'Create admin password',
+  'admin.createHelp':
+    'One password for all admin settings, at least {min} characters. Keep it with the owner or supervisor, not the operators.',
+  'admin.password': 'Admin password',
+  'admin.passwordAgain': 'Admin password again',
+  'admin.create': 'Create password',
+  'admin.createOnMain':
+    'There is no admin password yet. Create it on the main computer first (click "Admin" there).',
+  'admin.mainUnreachable':
+    "The main computer can't be reached, so nobody can sign in here right now.",
+  'account.currentWrong': 'The current password is not correct.',
+  'account.changePassword': 'Change admin password',
+  'account.currentPassword': 'Current admin password',
+  'account.newPassword': 'New admin password',
+  'account.passwordChanged': 'The admin password has been changed.',
+  'account.recoveryOnMain': 'A new recovery code can be made on the main computer.',
+  'settings.companies': 'Companies',
+  'settings.labels': 'Labels & printer',
+  'settings.stations': 'Stations',
+  'settings.data': 'Data',
+  'settings.backup': 'Backup computer',
+  'settings.computer': 'This computer',
+  'settings.account': 'Account',
+  'defaults.title': 'Default companies: please confirm',
+  'defaults.help':
+    'These companies were created automatically when the app was installed. Check the name, code type, serial format and label size below (edit them if needed), then confirm.',
+  'defaults.badge': 'Default, please confirm',
+  'defaults.confirm': 'Confirm',
+  'defaults.anySerial': 'any serial',
+  'labels.windowsDefault': "Windows' default printer",
+  'labels.printerHelp': 'Saved on this computer only: choose the printer on every station.',
+  'labels.code': 'Code',
+  'labels.size': 'Label size',
+  'labels.sizeHelp': 'Label sizes are set per company in',
+  'labels.testPrint': 'Test print',
+  'labels.testSent': 'Test label sent to the printer.',
+  'companyCard.notSet': 'code type not set',
 } as const;
 
 export type MessageKey = keyof typeof en;
