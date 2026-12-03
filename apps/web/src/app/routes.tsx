@@ -27,7 +27,6 @@ export function desktopRoutes(): RouteObject[] {
   // Settings pages are lazy-loaded; the scan page never downloads them.
   const AdminDashboardPage = lazy(() => import('../pages/admin/AdminDashboardPage'));
   const AdminImportPage = lazy(() => import('../pages/admin/AdminImportPage'));
-  const AdminExportPage = lazy(() => import('../pages/admin/AdminExportPage'));
   const AdminHistoryPage = lazy(() => import('../pages/admin/AdminHistoryPage'));
   return [
     {
@@ -78,7 +77,10 @@ export function desktopRoutes(): RouteObject[] {
                       children: [
                         { index: true, element: <Navigate to="/settings/data/import" replace /> },
                         { path: 'import', element: lazyEl(<AdminImportPage />) },
-                        { path: 'export', element: lazyEl(<AdminExportPage />) },
+                        {
+                          path: 'export',
+                          element: desktopPage(() => import('../desktop/settings/ExportSettings')),
+                        },
                         {
                           path: 'find',
                           element: desktopPage(() => import('../desktop/pages/FindSerialPage')),

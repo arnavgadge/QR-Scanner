@@ -192,8 +192,12 @@ export const desktopDataService: DataService = {
   getActiveCompanies: () => call('companies.active', {}),
   getAllCompanies: () => call('companies.all', {}),
   createCompany: (input) => call('companies.create', { input }),
-  updateCompany: async (id, input) => {
-    await call('companies.update', { id, input });
+  updateCompany: async (id, input, expectedUpdatedAt) => {
+    await call('companies.update', {
+      id,
+      input,
+      ...(expectedUpdatedAt !== undefined ? { expectedUpdatedAt } : {}),
+    });
   },
 
   getUsers: () => call('users.list', {}),

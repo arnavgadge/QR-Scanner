@@ -125,6 +125,15 @@ const fail = (code: ConstructorParameters<typeof AppError>[0], m: Msg): never =>
 };
 const text = (m: Msg) => ({ message: enText(m), msg: m });
 
+/**
+ * The administrator AND the computer they work on ("Administrator · Station 2"): with one admin
+ * password, two people may be signed in on different computers at the same time.
+ */
+function actorOnComputer(ctx: CallContext): Actor {
+  const a = actorOf(ctx);
+  return ctx.node?.name ? { ...a, name: `${a.name} · ${ctx.node.name}` } : a;
+}
+
 function actorOf(ctx: CallContext): Actor {
   if (!ctx.user) return fail('session-expired', msg('auth.sessionExpired'));
   return { uid: ctx.user.uid, name: ctx.user.name };
@@ -397,6 +406,9 @@ export function createHandlers(deps: ApiDeps): Handlers {
       const pw = String(newPassword ?? '');
       validPassword(pw);
       await store.setUserPassword(user.uid, await hashPassword(pw), actorOf(ctx), iso());
+      // Every other computer signed in with the old password is signed out (this one stays).
+      await store.deleteOtherSessionsForUser(user.uid, ctx.sessionHash ?? '');
+      deps.sessionsEnded(user.uid);
       return null;
     },
 
@@ -544,7 +556,7 @@ export function createHandlers(deps: ApiDeps): Handlers {
       const c = companyFromInput(input);
       const id = companyIdFromName(c.name);
       if (!id) fail('invalid-data', msg('companies.idInvalid'));
-      const created = await store.createCompany({ id, ...c }, actorOf(ctx), iso());
+      const created = await store.createCompany({ id, ...c }, actorOnComputer(ctx), iso());
       if (!created) fail('invalid-data', msg('companies.idExists', { id }));
       return id;
     },
@@ -556,9 +568,24 @@ export function createHandlers(deps: ApiDeps): Handlers {
       await confirmDefault(store, String(id ?? ''));
       return null;
     },
-    'companies.update': async ({ id, input }, ctx) => {
-      if (!(await store.getCompany(id))) fail('not-found', msg('errors.notFound'));
-      await store.updateCompany(id, companyFromInput(input), actorOf(ctx), iso());
+    'companies.update': async ({ id, input, expectedUpdatedAt }, ctx) => {
+      const current = await store.getCompany(id);
+      if (!current) return fail('not-found', msg('errors.notFound'));
+      // Two administrators may edit at the same time: a form opened before someone else's save
+      // would silently put the old values back. Refused instead (the form is opened again).
+      if (
+        expectedUpdatedAt !== undefined &&
+        (current.updatedAt ?? null) !== (expectedUpdatedAt ?? null)
+      ) {
+        fail(
+          'invalid-data',
+          msg('companies.changedElsewhere', {
+            company: current.name,
+            name: current.updatedByName || '—',
+          }),
+        );
+      }
+      await store.updateCompany(id, companyFromInput(input), actorOnComputer(ctx), iso());
       await confirmDefault(store, id); // an administrator has looked at it: no longer "please confirm"
       return null;
     },

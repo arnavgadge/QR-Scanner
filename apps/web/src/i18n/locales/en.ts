@@ -379,6 +379,9 @@ export const en = {
   'companies.serialFormat': 'Serial format',
   'companies.formatHint':
     '# = one digit; capital letters A–Z and digits 0–9 must match exactly. Example: 13WAA######### . Applies to future registrations. Enter * to accept any serial: the app then learns the serial patterns in use and asks before accepting a new one (desktop app).',
+  'companies.formatHintShort': '# = one digit, * = any serial',
+  'companies.changedElsewhere':
+    '{company} was changed by {name} after you opened it, so your changes were not saved. Open it again to see the latest values.',
   'companies.activeLabel': 'Active (shown to operators)',
   'companies.saveChanges': 'Save changes',
   'companies.create': 'Create company',
@@ -941,8 +944,6 @@ export const en = {
   'settings.computer': 'This computer',
   'settings.account': 'Account',
   'defaults.title': 'Default companies: please confirm',
-  'defaults.help':
-    'These companies were created automatically when the app was installed. Check the name, code type, serial format and label size below (edit them if needed), then confirm.',
   'defaults.badge': 'Default, please confirm',
   'defaults.confirm': 'Confirm',
   'defaults.anySerial': 'any serial',

@@ -42,12 +42,11 @@ export default function PatternsPage() {
   };
 
   return (
-    <section aria-labelledby="page-title" className="space-y-6">
+    <section aria-labelledby="patterns-title" className="space-y-4">
       <div>
-        <h1 id="page-title" className="text-2xl font-bold sm:text-3xl">
+        <h2 id="patterns-title" className="text-xl font-bold">
           {t('patterns.title')}
-        </h1>
-        <p className="mt-2 max-w-3xl text-ink-muted">{t('patterns.intro')}</p>
+        </h2>
         <p className="mt-1 font-mono text-sm text-ink-muted">{t('patterns.legend')}</p>
       </div>
 

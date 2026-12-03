@@ -152,6 +152,8 @@ export interface Store {
   extendSession(tokenHash: string, expiresAt: string): Promise<void>;
   deleteSession(tokenHash: string): Promise<void>;
   deleteSessionsForUser(userId: string): Promise<void>;
+  /** Every sign-in of this user except one (the one that just changed the password). */
+  deleteOtherSessionsForUser(userId: string, keepTokenHash: string): Promise<void>;
   deleteSessionsForNode(nodeId: string): Promise<void>;
   deleteExpiredSessions(now: string): Promise<void>;
 
@@ -793,6 +795,9 @@ export class SqliteStore implements Store {
   }
   async deleteSessionsForUser(userId: string) {
     this.run('DELETE FROM sessions WHERE user_id = ?', userId);
+  }
+  async deleteOtherSessionsForUser(userId: string, keepTokenHash: string) {
+    this.run('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?', userId, keepTokenHash);
   }
   async deleteSessionsForNode(nodeId: string) {
     this.run('DELETE FROM sessions WHERE node_id = ?', nodeId);

@@ -185,7 +185,15 @@ export interface DataService {
   /** Admin: creates a company; returns its id. Never overwrites an existing one. */
   createCompany(input: CompanyInput): Promise<string>;
   /** Admin: edits a company. Registered serials and history are never changed. */
-  updateCompany(companyId: string, input: CompanyInput): Promise<void>;
+  /**
+   * `expectedUpdatedAt` (desktop): the company's last-changed time when the form was opened; the
+   * save is refused if another administrator changed it since.
+   */
+  updateCompany(
+    companyId: string,
+    input: CompanyInput,
+    expectedUpdatedAt?: string | null,
+  ): Promise<void>;
 
   // ---- users (admin) ----
   getUsers(): Promise<User[]>;

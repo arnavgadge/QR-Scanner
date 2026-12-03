@@ -4,7 +4,7 @@ import { Button } from '../../components/ui/Button';
 import { codeTypeKey } from '../../features/companies/codeTypeLabel';
 import { useI18n } from '../../hooks/useI18n';
 import { isAnySerialFormat } from '../../services/serial/serialFormat';
-import AdminCompaniesPage from '../../pages/admin/AdminCompaniesPage';
+import { CompaniesPanel } from '../../features/admin';
 import type { Company } from '../../types';
 import { desktopCall } from '../call';
 import PatternsPage from '../pages/PatternsPage';
@@ -43,7 +43,6 @@ export function DefaultCompaniesNotice() {
       <h2 id="defaults-title" className="text-lg font-bold">
         {t('defaults.title')}
       </h2>
-      <p>{t('defaults.help')}</p>
       <ul className="space-y-2">
         {pending.map((c) => (
           <li key={c.id} className="flex flex-wrap items-center gap-3">
@@ -76,10 +75,16 @@ export function DefaultCompaniesNotice() {
 
 /** Settings › Companies: add / edit companies, the defaults to confirm, serial patterns. */
 export default function CompaniesSettings() {
+  const { t } = useI18n();
   return (
     <div className="space-y-10">
-      <DefaultCompaniesNotice />
-      <AdminCompaniesPage />
+      <section aria-labelledby="page-title" className="space-y-4">
+        <h1 id="page-title" className="text-2xl font-bold sm:text-3xl">
+          {t('settings.companies')}
+        </h1>
+        <DefaultCompaniesNotice />
+        <CompaniesPanel />
+      </section>
       <PatternsPage />
     </div>
   );

@@ -283,7 +283,15 @@ export interface Ops {
   'companies.active': Op<Record<string, never>, Company[], 'station'>;
   'companies.all': Op<Record<string, never>, Company[], 'admin'>;
   'companies.create': Op<{ input: CompanyInput }, string, 'admin'>;
-  'companies.update': Op<{ id: string; input: CompanyInput }, null, 'admin'>;
+  /**
+   * `expectedUpdatedAt`: the company's "last changed" when the form was opened; the save is refused
+   * if it changed since (another administrator saved it). Omitted: no check.
+   */
+  'companies.update': Op<
+    { id: string; input: CompanyInput; expectedUpdatedAt?: string | null },
+    null,
+    'admin'
+  >;
   /** Default companies created at first launch that an administrator has not confirmed yet. */
   'companies.defaults': Op<Record<string, never>, string[], 'admin'>;
   'companies.confirmDefault': Op<{ id: string }, null, 'admin'>;

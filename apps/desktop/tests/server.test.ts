@@ -343,6 +343,67 @@ describe('admin pages need an administrator sign-in', () => {
     expect(Object.values(counts).every((n) => Number.isInteger(n) && n >= 0)).toBe(true);
   });
 
+  it('two administrators on two computers: a stale company form cannot overwrite a newer save', async () => {
+    const sa = await loginAdmin(a.link);
+    const sb = await loginAdmin(b.link);
+    const [company] = await a.link.call('companies.all', {}, sa);
+    const opened = company!.updatedAt; // both forms opened now
+    const input = (changes: Partial<{ serialFormat: string; labelWidthMm: string }>) => ({
+      name: company!.name,
+      codeType: company!.codeType!,
+      serialFormat: company!.serialFormat,
+      active: company!.active,
+      ...changes,
+    });
+    // Station A saves first: accepted, and recorded with the computer it came from.
+    t.clock.advance(1_000);
+    await a.link.call(
+      'companies.update',
+      { id: company!.id, input: input({ serialFormat: 'Z#####' }), expectedUpdatedAt: opened },
+      sa,
+    );
+    const afterA = (await b.link.call('companies.all', {}, sb)).find((c) => c.id === company!.id)!;
+    expect(afterA).toMatchObject({ serialFormat: 'Z#####' });
+    expect(afterA.updatedByName).toMatch(/· Station A$/);
+    // Station B's form was opened before that save: refused, nothing overwritten.
+    const e = await b.link
+      .call(
+        'companies.update',
+        { id: company!.id, input: input({ labelWidthMm: '50' }), expectedUpdatedAt: opened },
+        sb,
+      )
+      .catch((x: unknown) => x);
+    expect(e).toMatchObject({ code: 'invalid-data', msg: { key: 'companies.changedElsewhere' } });
+    expect(
+      (await b.link.call('companies.all', {}, sb)).find((c) => c.id === company!.id),
+    ).toMatchObject({
+      serialFormat: 'Z#####',
+    });
+    // Opened again (with the latest values): accepted.
+    await b.link.call(
+      'companies.update',
+      {
+        id: company!.id,
+        input: input({ serialFormat: 'Z#####' }),
+        expectedUpdatedAt: afterA.updatedAt,
+      },
+      sb,
+    );
+  });
+
+  it('changing the admin password signs out every other computer, not this one', async () => {
+    const sa = await loginAdmin(a.link);
+    const sb = await loginAdmin(b.link);
+    await a.link.call(
+      'admin.changePassword',
+      { currentPassword: 'adminpass1', newPassword: 'brand-new-pass1' },
+      sa,
+    );
+    await expect(a.link.call('me', {}, sa)).resolves.toMatchObject({ role: 'admin' });
+    expect(await errorCode(b.link.call('me', {}, sb))).toBe('session-expired');
+    expect(await errorCode(admin.link.call('me', {}, adminSession))).toBe('session-expired');
+  });
+
   it('deactivating an administrator ends their sessions at once', async () => {
     await admin.link.call(
       'users.create',

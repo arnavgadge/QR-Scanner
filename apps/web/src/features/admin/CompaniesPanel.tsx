@@ -13,7 +13,7 @@ import {
   type CompanyErrors,
   type CompanyInput,
 } from '../../services/companies/companyValidation';
-import { errorText, toAppError } from '../../services/errors';
+import { AppError, errorText, toAppError } from '../../services/errors';
 import type { Company } from '../../types';
 import { LABEL_SIZE_MM } from '../../config/label';
 import { isAnySerialFormat } from '../../services/serial/serialFormat';
@@ -23,6 +23,9 @@ import { msg, type Msg, type Text } from '../../i18n/core';
 type Mode = { kind: 'closed' } | { kind: 'create' } | { kind: 'edit'; company: Company };
 
 const EMPTY: CompanyInput = { name: '', codeType: '', serialFormat: '', active: true };
+
+/** Desktop app: a minimal list and form (no explanatory hints, no internal IDs). */
+const COMPACT = import.meta.env.MODE === 'desktop';
 
 function toInput(c: Company): CompanyInput {
   return {
@@ -36,13 +39,20 @@ function toInput(c: Company): CompanyInput {
   };
 }
 
+/** Another administrator saved this company after the form was opened (desktop). */
+const changedElsewhere = (e: unknown): Msg | null =>
+  e instanceof AppError && e.msg?.key === 'companies.changedElsewhere' ? e.msg : null;
+
 function CompanyForm({
   mode,
   onDone,
+  onStale,
   onCancel,
 }: {
   mode: Exclude<Mode, { kind: 'closed' }>;
   onDone: (message: Msg) => void;
+  /** The company changed on another computer: closed, the list reloaded, the reason shown. */
+  onStale: (message: Msg) => void;
   onCancel: () => void;
 }) {
   const editing = mode.kind === 'edit';
@@ -63,13 +73,15 @@ function CompanyForm({
     setSaving(true);
     try {
       if (editing) {
-        await dataService.updateCompany(mode.company.id, values);
+        await dataService.updateCompany(mode.company.id, values, mode.company.updatedAt);
         onDone(msg('companies.saved', { name: values.name.trim() }));
       } else {
         await dataService.createCompany(values);
         onDone(msg('companies.created', { name: values.name.trim() }));
       }
     } catch (err) {
+      const stale = changedElsewhere(err);
+      if (stale) return onStale(stale);
       setFormError(errorText(toAppError(err, msg('companies.saveFailed'))));
       setSaving(false);
     }
@@ -94,15 +106,17 @@ function CompanyForm({
         disabled={saving}
         maxLength={120}
         data-testid="company-name"
-        {...(editing
-          ? { hint: t('companies.keepsNameHint') }
-          : values.name.trim()
-            ? {
-                hint: t('companies.idHint', {
-                  id: companyIdFromName(values.name) || msg('companies.idHintInvalid'),
-                }),
-              }
-            : {})}
+        {...(COMPACT
+          ? {}
+          : editing
+            ? { hint: t('companies.keepsNameHint') }
+            : values.name.trim()
+              ? {
+                  hint: t('companies.idHint', {
+                    id: companyIdFromName(values.name) || msg('companies.idHintInvalid'),
+                  }),
+                }
+              : {})}
       />
       <div>
         <label htmlFor="company-code-type" className="block text-sm font-semibold">
@@ -126,7 +140,7 @@ function CompanyForm({
             {text(errors.codeType)}
           </p>
         )}
-        {editing && (
+        {editing && !COMPACT && (
           <p className="mt-1 text-sm text-ink-muted">{t('companies.codeTypeChangeNote')}</p>
         )}
       </div>
@@ -138,7 +152,7 @@ function CompanyForm({
         disabled={saving}
         maxLength={120}
         data-testid="company-format"
-        hint={t('companies.formatHint')}
+        hint={COMPACT ? t('companies.formatHintShort') : t('companies.formatHint')}
       />
       {/* Desktop server only: each company can print on its own label stock. */}
       {dataService.capabilities.companyLabelSize && (
@@ -162,12 +176,14 @@ function CompanyForm({
               data-testid="company-label-height"
             />
           </div>
-          <p className="mt-1 text-sm text-ink-muted">
-            {t('companies.labelSizeHint', {
-              width: LABEL_SIZE_MM.width,
-              height: LABEL_SIZE_MM.height,
-            })}
-          </p>
+          {!COMPACT && (
+            <p className="mt-1 text-sm text-ink-muted">
+              {t('companies.labelSizeHint', {
+                width: LABEL_SIZE_MM.width,
+                height: LABEL_SIZE_MM.height,
+              })}
+            </p>
+          )}
           {errors.labelSize && (
             <p role="alert" className="mt-1 text-sm font-semibold text-danger">
               {text(errors.labelSize)}
@@ -228,15 +244,29 @@ export function CompaniesPanel() {
     shared.reload();
   };
 
+  const stale = (m: Msg) => {
+    setMode({ kind: 'closed' });
+    setConfirming(null);
+    setMessage({ tone: 'error', text: m });
+    refresh();
+    shared.reload();
+  };
+
   const toggleActive = async (c: Company) => {
     setBusyId(c.id);
     setMessage(null);
     try {
-      await dataService.updateCompany(c.id, { ...toInput(c), active: !c.active });
+      await dataService.updateCompany(c.id, { ...toInput(c), active: !c.active }, c.updatedAt);
       setConfirming(null);
       done(msg(c.active ? 'companies.nowInactive' : 'companies.nowActive', { name: c.name }));
     } catch (e) {
-      setMessage({ tone: 'error', text: errorText(toAppError(e, msg('companies.changeFailed'))) });
+      const changed = changedElsewhere(e);
+      if (changed) stale(changed);
+      else
+        setMessage({
+          tone: 'error',
+          text: errorText(toAppError(e, msg('companies.changeFailed'))),
+        });
     } finally {
       setBusyId(null);
     }
@@ -270,6 +300,7 @@ export function CompaniesPanel() {
           key={mode.kind === 'edit' ? mode.company.id : 'create'}
           mode={mode}
           onDone={done}
+          onStale={stale}
           onCancel={() => setMode({ kind: 'closed' })}
         />
       )}
@@ -306,7 +337,9 @@ export function CompaniesPanel() {
                 >
                   <td className="px-3 py-2">
                     <span className="font-semibold">{c.name}</span>
-                    <span className="block font-mono text-xs text-ink-muted">{c.id}</span>
+                    {!COMPACT && (
+                      <span className="block font-mono text-xs text-ink-muted">{c.id}</span>
+                    )}
                   </td>
                   <td className="px-3 py-2">
                     {c.codeType ? (
@@ -334,7 +367,7 @@ export function CompaniesPanel() {
                   </td>
                   <td className="px-3 py-2 text-sm">
                     {c.updatedAt ? dateTime(c.updatedAt) : '—'}
-                    {c.updatedByName && (
+                    {c.updatedByName && !COMPACT && (
                       <span className="block text-ink-muted">
                         {t('common.by', { name: c.updatedByName })}
                       </span>
