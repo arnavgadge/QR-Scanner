@@ -16,6 +16,8 @@ export interface LabelData {
   companyName: string;
   /** Always the COMPANY's configured type; never chosen by the operator or inferred from the serial. */
   codeType: CodeType;
+  /** The engraving's second line, printed under the serial; absent = none. */
+  line2?: string;
   /** The exact value encoded in the barcode / QR. */
   codeValue: string;
   /** Display name of the operator who registered it. */
@@ -56,6 +58,7 @@ export function buildLabelData(result: NewSerialResult): LabelDataResult {
     label: {
       serial: result.serial,
       partNo: result.partNo,
+      ...(result.line2 ? { line2: result.line2 } : {}),
       companyId: result.company.id,
       companyName: result.company.name,
       codeType,

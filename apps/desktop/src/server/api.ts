@@ -10,8 +10,10 @@ import { enText, msg, type Msg } from '../../../web/src/i18n/core';
 import { AppError } from '../../../web/src/services/errors';
 import { normalizeSerial } from '../../../web/src/utils/serial';
 import { checkSerialForCompany } from '../../../web/src/services/serial/serialChecks';
+import { isAnySerialFormat } from '../../../web/src/services/serial/serialFormat';
 import type { VerificationResult } from '../../../web/src/services/serial/serialVerification';
 import {
+  MAX_LINE2_LENGTH,
   MAX_PART_LENGTH,
   serialValueProblem,
 } from '../../../web/src/services/serial/serialValidation';
@@ -305,6 +307,7 @@ export function createHandlers(deps: ApiDeps): Handlers {
         );
       }
       const partNo = (input.partNo ?? '').trim().slice(0, MAX_PART_LENGTH);
+      const line2 = normalizeSerial(String(input.line2 ?? '')).slice(0, MAX_LINE2_LENGTH);
       // Network-split rule: never register on two main computers at once.
       const state = await cluster.registerState();
       if (state === 'not-main') {
@@ -314,12 +317,35 @@ export function createHandlers(deps: ApiDeps): Handlers {
       const outcome = await store.registerSerial({
         serial,
         partNo,
+        line2,
         company: { id: company.id, name: company.name },
         source: input.source,
         actor,
         station: stationOf(ctx),
         now: iso(),
+        // A company with a strict serial format keeps that check; any other company is checked
+        // against the patterns (digits and letters by position) its serials have followed so far.
+        ...(isAnySerialFormat(company.serialFormat)
+          ? { patterns: { confirmed: input.confirmPattern === true } }
+          : {}),
       });
+      if (outcome.result === 'unknown-pattern') {
+        return {
+          result: 'unknown-pattern',
+          serial,
+          shape: outcome.shape,
+          known: outcome.known,
+          pending: outcome.pending,
+        };
+      }
+      if (outcome.result === 'pattern-rejected') {
+        return {
+          result: 'invalid',
+          serial,
+          reason: 'pattern',
+          ...text(msg('verify.patternRejected', { company: company.name })),
+        };
+      }
       const log = outcome.log;
       // On the backup before the station shows "new" (when the backup is connected; max 2 s).
       await cluster.confirm(store.replLastSeq());
@@ -330,6 +356,7 @@ export function createHandlers(deps: ApiDeps): Handlers {
           serial,
           company,
           partNo,
+          ...(line2 ? { line2 } : {}),
           source: input.source,
           scannedBy: actor.uid,
           scannedByName: actor.name,
@@ -383,6 +410,16 @@ export function createHandlers(deps: ApiDeps): Handlers {
     'companies.update': async ({ id, input }, ctx) => {
       if (!(await store.getCompany(id))) fail('not-found', msg('errors.notFound'));
       await store.updateCompany(id, companyFromInput(input), actorOf(ctx), iso());
+      return null;
+    },
+
+    'patterns.list': async () => store.listPatterns(),
+    'patterns.decide': async ({ id, status }, ctx) => {
+      if (status !== 'approved' && status !== 'rejected')
+        fail('invalid-data', msg('errors.generic'));
+      if (!(await store.decidePattern(Number(id), status, actorOf(ctx), iso()))) {
+        fail('not-found', msg('errors.notFound'));
+      }
       return null;
     },
 

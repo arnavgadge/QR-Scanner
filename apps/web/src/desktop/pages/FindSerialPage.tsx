@@ -106,6 +106,12 @@ export default function FindSerialPage() {
                 <dd>{f.record.company}</dd>
                 <dt className="font-semibold text-ink-muted">{t('common.partNumber')}</dt>
                 <dd>{f.record.partNo || '—'}</dd>
+                {f.record.line2 && (
+                  <>
+                    <dt className="font-semibold text-ink-muted">{t('common.line2')}</dt>
+                    <dd className="font-mono break-all">{f.record.line2}</dd>
+                  </>
+                )}
                 <dt className="font-semibold text-ink-muted">{t('common.source')}</dt>
                 <dd className="break-all">{source(f)}</dd>
                 <dt className="font-semibold text-ink-muted">{t('findSerial.station')}</dt>

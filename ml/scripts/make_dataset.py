@@ -33,7 +33,8 @@ from synth.strings import CHARSET, SERIAL_PATTERN, excluded, make_split  # noqa:
 
 SEED = 20261017
 N_SERIAL, N_NUM8, N_NUM12 = 10_000, 5_000, 5_000
-N_CONF_SERIAL, N_CONF_NUM = 1_500, 1_500  # round 2: 0/6/8/9 look-alike practice
+N_CONF_SERIAL, N_CONF_NUM = 1_500, 1_500  # round 2: look-alike practice (round 3: 0/3/5/6/8/9)
+N_WP, N_CONF_WP = 3_000, 1_500  # round 3: "WP" + year + 6 digits second lines
 VAL_SHARE = 0.10
 OUT = ROOT / "data" / "synth"
 SHEET = ROOT / "out" / "stage2" / "contact_sheet.jpg"
@@ -82,7 +83,9 @@ def contact_sheet(rows: list[dict], n: int = 50) -> None:
 
 
 def main() -> None:
-    train, val = make_split(SEED, N_SERIAL, N_NUM8, N_NUM12, VAL_SHARE, N_CONF_SERIAL, N_CONF_NUM)
+    train, val = make_split(
+        SEED, N_SERIAL, N_NUM8, N_NUM12, VAL_SHARE, N_CONF_SERIAL, N_CONF_NUM, N_WP, N_CONF_WP
+    )
     rng = random.Random(SEED)
     rng.shuffle(train)
     rng.shuffle(val)
@@ -134,7 +137,7 @@ def main() -> None:
         "by_split_kind": {
             f"{s}/{k}": sum(1 for r in rows if r["split"] == s and r["kind"] == k)
             for s in ("train", "val")
-            for k in ("serial", "num8", "num12", "conf_serial", "conf_num")
+            for k in ("serial", "num8", "num12", "conf_serial", "conf_num", "wp", "conf_wp")
         },
         "unique_labels": len(set(labels)),
         "labels_in_both_splits": len(tr & va),

@@ -7,8 +7,12 @@ import {
   type OCRCandidate,
 } from '../../services/ocr';
 import { dataService } from '../../data';
-import type { DuplicateSerialResult, NewSerialResult } from '../../services/serial';
-import { validateSerialFormat } from '../../services/serial/serialFormat';
+import type {
+  DuplicateSerialResult,
+  NewSerialResult,
+  UnknownPatternResult,
+} from '../../services/serial';
+import { isAnySerialFormat, validateSerialFormat } from '../../services/serial/serialFormat';
 import { msg, type Msg, type Text } from '../../i18n/core';
 import type { Company } from '../../types';
 
@@ -52,6 +56,8 @@ type Verifiable = InputState | OcrResultState;
  *  checking        verification in flight (the shared Phase 3 service)
  *  result          committed outcome: new (green) or duplicate (red)
  *  failed          the database could not verify; NOTHING was registered
+ *  confirm-pattern desktop: the serial's pattern is not one the company uses; nothing was
+ *                  registered. "Yes" sends the same serial again, confirmed; "No" goes back.
  * Cancelling a photo returns straight to the idle manual state.
  */
 export type ScanState =
@@ -63,7 +69,8 @@ export type ScanState =
   | { step: 'ocr-error'; photo: PhotoInfo | null; message: Msg }
   | { step: 'checking'; from: Verifiable }
   | { step: 'result'; result: ScanOutcome }
-  | { step: 'failed'; message: Text; from: Verifiable };
+  | { step: 'failed'; message: Text; from: Verifiable }
+  | { step: 'confirm-pattern'; from: Verifiable; pattern: UnknownPatternResult };
 
 export type ScanStep = ScanState['step'];
 
@@ -74,6 +81,8 @@ const MAX_PHOTO_MB = Math.round(OCR_MAX_FILE_BYTES / (1024 * 1024));
 export function useScanFlow(company: Company | undefined, onVerified?: () => void) {
   const [state, setState] = useState<ScanState>({ step: 'input' });
   const [serial, setSerial] = useState('');
+  // The engraving's second line (optional): registered and printed with the serial.
+  const [line2, setLine2] = useState('');
   const [validationError, setValidationError] = useState<Text | undefined>();
   // Synchronous guard: state updates are async, so a fast double click/Enter could otherwise
   // start two verifications before `step` flips to 'checking'.
@@ -103,6 +112,7 @@ export function useScanFlow(company: Company | undefined, onVerified?: () => voi
   const switchToManual = useCallback(() => {
     dropPhoto();
     setSerial('');
+    setLine2('');
     setValidationError(undefined);
     setState({ step: 'input' });
   }, [dropPhoto]);
@@ -110,6 +120,7 @@ export function useScanFlow(company: Company | undefined, onVerified?: () => voi
   const retake = useCallback(() => {
     dropPhoto();
     setSerial('');
+    setLine2('');
     setValidationError(undefined);
     setState({ step: 'photo-start' });
   }, [dropPhoto]);
@@ -163,7 +174,7 @@ export function useScanFlow(company: Company | undefined, onVerified?: () => voi
       const format = company?.serialFormat ?? '';
       const picked = pickSerialCandidate(
         result,
-        format.trim() === '' ? undefined : (text) => validateSerialFormat(text, format),
+        isAnySerialFormat(format) ? undefined : (text) => validateSerialFormat(text, format),
       );
       if (!picked) {
         setState({ step: 'ocr-error', photo, message: UNREADABLE });
@@ -206,45 +217,66 @@ export function useScanFlow(company: Company | undefined, onVerified?: () => voi
    * The single verification path, used by the button and the Enter key, for manual entry and for
    * a confirmed OCR reading alike: it calls the shared Phase 3 service. Only the `source` differs.
    */
-  const submit = useCallback(async () => {
-    if (inFlight.current) return;
-    if (state.step !== 'input' && state.step !== 'ocr-result') return;
-    inFlight.current = true;
-    const from: Verifiable = state;
-    const source = from.step === 'ocr-result' ? 'scan' : 'manual';
-    lastWasPhoto.current = source === 'scan';
-    setValidationError(undefined);
-    setState({ step: 'checking', from });
-    try {
-      const outcome = await dataService.registerSerial({
-        serial,
-        companyId: company?.id ?? '',
-        source,
-      });
-      switch (outcome.result) {
-        case 'new':
-        case 'duplicate':
-          dropPhoto();
-          setState({ step: 'result', result: outcome });
-          onVerified?.();
-          break;
-        case 'invalid':
-          setValidationError(outcome.msg);
-          setState(from); // back to where the operator can edit / retake
-          break;
-        case 'error':
-          setState({ step: 'failed', message: outcome.msg, from });
-          break;
+  const verify = useCallback(
+    async (from: Verifiable, confirmPattern: boolean) => {
+      if (inFlight.current) return;
+      inFlight.current = true;
+      const source = from.step === 'ocr-result' ? 'scan' : 'manual';
+      lastWasPhoto.current = source === 'scan';
+      setValidationError(undefined);
+      setState({ step: 'checking', from });
+      try {
+        const outcome = await dataService.registerSerial({
+          serial,
+          companyId: company?.id ?? '',
+          source,
+          ...(line2.trim() ? { line2: line2.trim() } : {}),
+          ...(confirmPattern ? { confirmPattern: true } : {}),
+        });
+        switch (outcome.result) {
+          case 'new':
+          case 'duplicate':
+            dropPhoto();
+            setState({ step: 'result', result: outcome });
+            onVerified?.();
+            break;
+          case 'invalid':
+            setValidationError(outcome.msg);
+            setState(from); // back to where the operator can edit / retake
+            break;
+          case 'unknown-pattern':
+            setState({ step: 'confirm-pattern', from, pattern: outcome });
+            break;
+          case 'error':
+            setState({ step: 'failed', message: outcome.msg, from });
+            break;
+        }
+      } finally {
+        inFlight.current = false;
       }
-    } finally {
-      inFlight.current = false;
-    }
-  }, [state, serial, company, dropPhoto, onVerified]);
+    },
+    [serial, line2, company, dropPhoto, onVerified],
+  );
+
+  const submit = useCallback(async () => {
+    if (state.step === 'input' || state.step === 'ocr-result') await verify(state, false);
+  }, [state, verify]);
+
+  /** "Yes, register it": the same serial again, with the operator's confirmation. */
+  const confirmPattern = useCallback(async () => {
+    if (state.step === 'confirm-pattern') await verify(state.from, true);
+  }, [state, verify]);
+
+  /** "No": back to where the serial can be corrected. Nothing was registered. */
+  const declinePattern = useCallback(() => {
+    setState((s) => (s.step === 'confirm-pattern' ? s.from : s));
+  }, []);
 
   /** Back to idle for the next serial (photo mode again if the last one came from a photo). */
   const next = useCallback(() => {
     dropPhoto();
     setSerial('');
+    setLine2('');
     setValidationError(undefined);
     setState(lastWasPhoto.current ? { step: 'photo-start' } : { step: 'input' });
   }, [dropPhoto]);
@@ -258,6 +290,8 @@ export function useScanFlow(company: Company | undefined, onVerified?: () => voi
     state,
     serial,
     setSerial,
+    line2,
+    setLine2,
     validationError,
     startPhoto,
     switchToManual,
@@ -266,6 +300,8 @@ export function useScanFlow(company: Company | undefined, onVerified?: () => voi
     selectPhoto,
     readSerial,
     submit,
+    confirmPattern,
+    declinePattern,
     next,
     retry,
   };

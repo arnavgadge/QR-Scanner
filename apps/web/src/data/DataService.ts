@@ -45,7 +45,13 @@ export interface AuthIdentity {
 }
 
 /** Serial registration request. Who registers is derived by the backend, never supplied. */
-export type RegisterSerialInput = Omit<VerifyInput, 'partNo'> & { partNo?: string };
+export type RegisterSerialInput = Omit<VerifyInput, 'partNo'> & {
+  partNo?: string;
+  /** The engraving's second line (optional). */
+  line2?: string;
+  /** Desktop: the operator confirmed a serial that is not one of the company's known patterns. */
+  confirmPattern?: boolean;
+};
 
 /** Opaque "continue after this" token for history paging; only the backend understands it. */
 export interface HistoryCursor {

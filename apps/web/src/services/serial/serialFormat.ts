@@ -23,6 +23,19 @@ export function labelCodeProblemMsg(codeType: 'barcode' | 'qr', serial: string):
 }
 
 /**
+ * The format that accepts any serial: an administrator enters `*` (a company must have a non-empty
+ * format). On the desktop app the serial's shape is then checked against the patterns the company
+ * has been seen to use (see serialShape.ts); elsewhere any serial is accepted.
+ */
+export const ANY_SERIAL_FORMAT = '*';
+
+/** No strict format: empty, or the "any" setting. */
+export function isAnySerialFormat(format: string): boolean {
+  const f = format.trim();
+  return f === '' || f === ANY_SERIAL_FORMAT;
+}
+
+/**
  * Serial format patterns (company.serialFormat), e.g. "13WAA#########".
  *   '#'  = exactly one digit 0-9
  *   any other character = that literal character (compared case-insensitively)
@@ -32,7 +45,7 @@ export function labelCodeProblemMsg(codeType: 'barcode' | 'qr', serial: string):
  */
 export function validateSerialFormat(serial: string, format: string): boolean {
   const pattern = format.trim();
-  if (pattern === '') return serial.length > 0;
+  if (isAnySerialFormat(pattern)) return serial.length > 0;
   if (serial.length !== pattern.length) return false;
   for (let i = 0; i < pattern.length; i++) {
     const p = pattern.charAt(i);
@@ -68,7 +81,7 @@ const AS_LETTER: Record<string, string> = { '0': 'O', '1': 'I', '2': 'Z', '5': '
  */
 export function suggestFormatCorrection(serial: string, format: string): string | null {
   const pattern = format.trim();
-  if (pattern === '' || serial.length !== pattern.length) return null;
+  if (isAnySerialFormat(pattern) || serial.length !== pattern.length) return null;
   if (validateSerialFormat(serial, pattern)) return null;
   let out = '';
   for (let i = 0; i < pattern.length; i++) {
@@ -100,7 +113,7 @@ export function ocrFormatFeedback(
   format: string,
 ): { mismatch: boolean; suggestion: string | null } {
   const pattern = format.trim();
-  if (pattern === '') return { mismatch: false, suggestion: null };
+  if (isAnySerialFormat(pattern)) return { mismatch: false, suggestion: null };
   const current = fieldText.trim().toUpperCase();
   const suggestion = suggestFormatCorrection(originalReading.trim().toUpperCase(), pattern);
   return {
@@ -115,7 +128,7 @@ export function describeSerialFormat(format: string): string {
 
 /** `describeSerialFormat` as a translatable message (the pattern itself is never translated). */
 export function describeSerialFormatMsg(format: string): Msg {
-  return format.trim() === ''
+  return isAnySerialFormat(format)
     ? msg('serial.formatAny')
     : msg('serial.formatPattern', { format: format.trim() });
 }

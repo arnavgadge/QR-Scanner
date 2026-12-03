@@ -7,6 +7,7 @@ import type { MessageKey } from '../../i18n';
 import { recordedBy } from '../../features/stations/recordedBy';
 import { desktopBridge, type DesktopInfo } from '../bridge';
 import { useStationProfile } from '../useStationProfile';
+import { ResetComputer } from './ResetComputer';
 
 const CONNECTION: Record<string, MessageKey> = {
   online: 'status.online',
@@ -169,6 +170,8 @@ export default function ThisComputerPage() {
           </dl>
         </details>
       )}
+
+      <ResetComputer />
     </section>
   );
 }

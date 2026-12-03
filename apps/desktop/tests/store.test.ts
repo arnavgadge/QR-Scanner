@@ -143,6 +143,48 @@ describe('upgrading a database from the previous version', () => {
     }
   });
 
+  it('adds the second line column to a database from before it, keeping every record', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vicimus-migrate-'));
+    const file = join(dir, 'serials.db');
+    try {
+      const reg = (s: SqliteStore, serial: string, line2?: string) =>
+        s.registerSerial({
+          serial,
+          partNo: '',
+          ...(line2 ? { line2 } : {}),
+          company: { id: 'c', name: 'C' },
+          source: 'manual',
+          actor: { uid: 'n1', name: 'Ravi' },
+          station: { id: 'n1', name: 'Station A' },
+          now: '2026-01-01T00:00:00.000Z',
+        });
+      const old = new SqliteStore(file);
+      await reg(old, 'S1');
+      dropChangeCapture(old);
+      old.db.exec('ALTER TABLE serials DROP COLUMN line2'); // the previous version had none
+      old.close();
+
+      const upgraded = new SqliteStore(file);
+      const [before] = await upgraded.findSerials([{ companyId: 'c', serial: 'S1' }]);
+      expect(before).toMatchObject({ serial: 'S1' });
+      expect(before).not.toHaveProperty('line2'); // an old record has no second line
+
+      const made = await reg(upgraded, 'S2', 'WP26011015');
+      expect(made.result).toBe('new');
+      if (made.result === 'new') expect(made.record).toMatchObject({ line2: 'WP26011015' });
+      const [after] = await upgraded.findSerials([{ companyId: 'c', serial: 'S2' }]);
+      expect(after).toMatchObject({ line2: 'WP26011015' });
+      // a duplicate shows the ORIGINAL record, second line included, and does not change it
+      const again = await reg(upgraded, 'S2', 'OTHER');
+      expect(again.result).toBe('duplicate');
+      if (again.result === 'duplicate')
+        expect(again.existing).toMatchObject({ line2: 'WP26011015' });
+      upgraded.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('upgrades a database from before import details and reprints (history rows become scans)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'vicimus-migrate-'));
     const file = join(dir, 'serials.db');

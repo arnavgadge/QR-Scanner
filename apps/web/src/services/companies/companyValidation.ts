@@ -1,4 +1,5 @@
 import { msg, type Msg } from '../../i18n/core';
+import { ANY_SERIAL_FORMAT } from '../serial/serialFormat';
 import type { CodeType } from '../../types';
 
 /** What the admin form edits. */
@@ -44,7 +45,7 @@ export function validateCompanyInput(input: CompanyInput): CompanyErrors {
     errors.serialFormat = msg('companies.formatRequired');
   } else if (format.length > SERIAL_FORMAT_MAX) {
     errors.serialFormat = msg('companies.formatTooLong', { max: SERIAL_FORMAT_MAX });
-  } else if (!SERIAL_FORMAT_PATTERN.test(format)) {
+  } else if (format !== ANY_SERIAL_FORMAT && !SERIAL_FORMAT_PATTERN.test(format)) {
     errors.serialFormat = msg('companies.formatInvalid');
   }
   const width = input.labelWidthMm?.trim() ?? '';

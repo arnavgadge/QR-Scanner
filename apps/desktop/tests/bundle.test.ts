@@ -12,7 +12,7 @@ describe('desktop main-process bundle', () => {
       write: false,
       metafile: true,
       logLevel: 'silent',
-      external: ['electron', 'better-sqlite3', 'bufferutil', 'utf-8-validate'],
+      external: ['electron', 'better-sqlite3', 'onnxruntime-node', 'bufferutil', 'utf-8-validate'],
       define: { 'import.meta.env': JSON.stringify({ DEV: false, PROD: true }) },
     });
     const inputs = Object.keys(result.metafile!.inputs);

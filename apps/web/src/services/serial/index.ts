@@ -4,6 +4,7 @@ export type {
   DuplicateSerialResult,
   InvalidSerialResult,
   NewSerialResult,
+  UnknownPatternResult,
   VerificationErrorResult,
   VerificationResult,
   VerifyInput,

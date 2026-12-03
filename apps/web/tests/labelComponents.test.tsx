@@ -45,6 +45,19 @@ describe('LabelPreview chooses the label from the COMPANY configuration', () => 
     expect(out).toContain('Ready for printing');
   });
 
+  it('prints the second engraved line under the serial, on both label types, and only when there is one', () => {
+    for (const type of ['barcode', 'qr'] as const) {
+      const base = newResult('08WBM05618K26', company('a', 'Company A', type));
+      const withLine = html(<LabelPreview result={{ ...base, line2: 'WP26011015' }} />);
+      expect(withLine).toMatch(/data-testid="label-serial"[^>]*>08WBM05618K26</);
+      expect(withLine).toMatch(/data-testid="label-line2"[^>]*>WP26011015</);
+      expect(withLine.indexOf('label-serial')).toBeLessThan(withLine.indexOf('label-line2'));
+      // the second line is text only: the code still encodes the serial
+      expect(withLine).toContain('data-code-value="08WBM05618K26"');
+      expect(html(<LabelPreview result={base} />)).not.toContain('label-line2');
+    }
+  });
+
   it('QR company -> QRCodeLabel: QR matrix, human-readable serial, NO barcode', () => {
     const out = html(
       <LabelPreview result={newResult('TEST-QR-001', company('b', 'Company B', 'qr'))} />,

@@ -32,6 +32,11 @@ export interface NewSerialResult {
   serial: string;
   company: Company;
   partNo: string;
+  /**
+   * The engraving's second line, printed under the serial on the label. Optional; not part of
+   * what makes a serial unique. Absent = none.
+   */
+  line2?: string;
   source: SerialSource;
   scannedBy: string;
   scannedByName: string;
@@ -59,7 +64,7 @@ export interface DuplicateSerialResult {
 export interface InvalidSerialResult {
   result: 'invalid';
   serial: string;
-  reason: 'empty' | 'no-company' | 'format' | 'characters' | 'length';
+  reason: 'empty' | 'no-company' | 'format' | 'characters' | 'length' | 'pattern';
   /** English text (logs, tests). */
   message: string;
   /** The same message, translated by the UI. */
@@ -88,8 +93,28 @@ export interface VerificationErrorResult {
   msg: Msg;
 }
 
+/**
+ * Desktop only: the serial's shape (which positions are digits and letters) is not one of the
+ * company's approved patterns. Nothing was registered. The operator is asked whether to go on; if
+ * so, the same serial is sent again with `confirmPattern` and the shape is recorded for an
+ * administrator to approve.
+ */
+export interface UnknownPatternResult {
+  result: 'unknown-pattern';
+  serial: string;
+  shape: string;
+  /** The company's approved patterns, most used first, each with one real serial as an example. */
+  known: { shape: string; example: string }[];
+  /** Confirmed by an operator before, but not yet approved by an administrator. */
+  pending: boolean;
+}
+
 export type VerificationResult =
-  NewSerialResult | DuplicateSerialResult | InvalidSerialResult | VerificationErrorResult;
+  | NewSerialResult
+  | DuplicateSerialResult
+  | InvalidSerialResult
+  | UnknownPatternResult
+  | VerificationErrorResult;
 
 /** `message` (English) and `msg` (translatable) for a result. */
 const text = (m: Msg) => ({ message: enText(m), msg: m });

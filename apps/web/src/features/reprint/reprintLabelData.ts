@@ -10,6 +10,7 @@ export function reprintLabelData(found: FoundSerial): LabelData | null {
     serial: record.serial,
     company: found.company,
     partNo: record.partNo,
+    ...(record.line2 ? { line2: record.line2 } : {}),
     source: record.source,
     scannedBy: record.scannedBy,
     scannedByName: record.scannedByName,

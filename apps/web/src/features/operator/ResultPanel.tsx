@@ -56,6 +56,7 @@ export function ResultPanel({ result, nextRef, onNext }: Props) {
           <dl className="mt-2 space-y-1">
             <Row label={t('common.company')}>{prev.company}</Row>
             <Row label={t('common.partNumber')}>{prev.partNo || '—'}</Row>
+            {prev.line2 && <Row label={t('common.line2')}>{prev.line2}</Row>}
             {!prev.nodeName && (
               <>
                 <Row label={t('result.registeredBy')}>{prev.scannedByName}</Row>
@@ -108,6 +109,11 @@ export function ResultPanel({ result, nextRef, onNext }: Props) {
     <div role="status" className="rounded-lg border-2 border-success bg-success-soft p-5">
       <p className="text-3xl font-extrabold text-success">✓ {t('result.newTitle')}</p>
       <p className="mt-2 font-mono text-2xl font-bold break-all">{result.serial}</p>
+      {result.line2 && (
+        <p data-testid="result-line2" className="font-mono text-2xl font-bold break-all">
+          {result.line2}
+        </p>
+      )}
       <dl className="mt-3 space-y-1">
         <Row label={t('common.company')}>{result.company.name}</Row>
         <Row label={t('common.partNumber')}>{result.partNo || '—'}</Row>

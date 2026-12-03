@@ -15,6 +15,9 @@ export const MAX_SERIAL_LENGTH = 100;
 /** Longest part number the rules accept (`serials.part_no`). */
 export const MAX_PART_LENGTH = 100;
 
+/** Longest second engraving line (desktop only: it is printed on the label, so it stays short). */
+export const MAX_LINE2_LENGTH = 40;
+
 /** Firestore's hard limit for a document ID. */
 const MAX_DOC_ID_BYTES = 1500;
 

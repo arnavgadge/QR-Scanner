@@ -81,6 +81,11 @@ export interface SerialRecord {
   nodeName?: string;
   /** Imported from an Excel file (desktop server): that file's name. */
   importFile?: string;
+  /**
+   * The engraving's second line, printed under the serial on the label. Optional; not part of
+   * what makes a serial unique. Absent = none.
+   */
+  line2?: string;
 }
 
 /** import_history/{autoId} — one entry per Excel import (admin-only). */

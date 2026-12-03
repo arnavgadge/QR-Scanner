@@ -74,6 +74,27 @@ export type DesktopEvent =
   /** This computer's role or backup copy changed: re-read info(). */
   | { type: 'cluster' };
 
+/** A serial line from the camera, already resized to 48 pixels high (RGBA, row by row). */
+export interface SerialLineImage {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray;
+}
+
+export type ReadSerialResult =
+  | {
+      ok: true;
+      /** The serial to show: the reading after the silent look-alike correction. */
+      text: string;
+      /** The reading before correction. */
+      raw: string;
+      confidence: number;
+      corrected: boolean;
+      /** Fits the serial pattern. When false the operator is shown a warning to check it. */
+      matchesPattern: boolean;
+    }
+  | { ok: false; reason: 'model-missing' | 'bad-image' | 'failed' };
+
 export interface DesktopBridge {
   info(): Promise<DesktopInfo>;
   on(listener: (event: DesktopEvent) => void): () => void;
@@ -91,6 +112,11 @@ export interface DesktopBridge {
   pairStation(input: { server: DiscoveredServer; code: string }): Promise<WireResult<null>>;
   /** After this computer was removed by an administrator: forget the pairing, back to setup. */
   resetPairing(): Promise<void>;
+  /**
+   * "Start over": moves this computer's settings and data into a backup folder and restarts at the
+   * first screen (choose main computer or station). `ok: false` when it could not be done.
+   */
+  resetComputer(): Promise<{ ok: boolean; backupDir: string | null }>;
 
   // ---- backup main computer ----
   /** On the backup: become the main computer. A new recovery code if one was used. */
@@ -114,6 +140,16 @@ export interface DesktopBridge {
   setPrinter(name: string): Promise<void>;
   /** Prints the page's current print layout silently on the chosen printer, at this paper size. */
   printLabel(sizeMm: { width: number; height: number }): Promise<WireResult<null>>;
+
+  // ---- camera reading on this station (the model is bundled; nothing leaves this computer) ----
+  /** False when the app was built without the recognition model. */
+  cameraReaderAvailable(): Promise<boolean>;
+  /**
+   * `line` 2 = the engraving's second line (default 1, the serial): it has its own pattern.
+   * `context`: optionally a JPEG data URL of the whole guide box, kept with the saved readings for
+   * review (see the camera-debug folder).
+   */
+  readSerial(image: SerialLineImage, line?: 1 | 2, context?: string): Promise<ReadSerialResult>;
 }
 
 declare global {

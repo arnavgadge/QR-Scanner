@@ -20,6 +20,7 @@ const bridge: DesktopBridge = {
   stopDiscovery: () => invoke('stopDiscovery'),
   pairStation: (input) => invoke('pairStation', input),
   resetPairing: () => invoke('resetPairing'),
+  resetComputer: () => invoke('resetComputer'),
   promote: (input) => invoke('promote', input),
   handover: (input) => invoke('handover', input),
   call: (op, input) => invoke('call', op, input),
@@ -28,6 +29,8 @@ const bridge: DesktopBridge = {
   getPrinter: () => invoke('getPrinter'),
   setPrinter: (name) => invoke('setPrinter', name),
   printLabel: (sizeMm) => invoke('printLabel', sizeMm),
+  cameraReaderAvailable: () => invoke('cameraReaderAvailable'),
+  readSerial: (image, line, context) => invoke('readSerial', image, line, context),
 };
 
 contextBridge.exposeInMainWorld('desktop', bridge);

@@ -61,6 +61,28 @@ export interface WireExportSerial {
   nodeName: string;
 }
 
+export type PatternStatus = 'approved' | 'pending' | 'rejected';
+
+/**
+ * A serial shape (digits and letters by position, see serialShape.ts) seen for a company. Only
+ * approved shapes are accepted without asking; rejected shapes are refused.
+ */
+export interface SerialPattern {
+  id: number;
+  companyId: string;
+  companyName: string;
+  shape: string;
+  status: PatternStatus;
+  /** A real serial of this shape (the first one). */
+  example: string;
+  /** Serials registered with this shape. */
+  seenCount: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  decidedByName: string;
+  decidedAt: string | null;
+}
+
 export interface PairedNode {
   id: string;
   name: string;
@@ -221,10 +243,22 @@ export interface Ops {
   'prefs.save': Op<{ language: Language; theme: Theme }, null, 'signed-in'>;
 
   'serials.register': Op<
-    { serial: string; companyId: string; source: SerialSource; partNo?: string },
+    {
+      serial: string;
+      companyId: string;
+      source: SerialSource;
+      partNo?: string;
+      /** The engraving's second line (optional). */
+      line2?: string;
+      /** The operator confirmed a serial whose shape is not an approved pattern. */
+      confirmPattern?: boolean;
+    },
     VerificationResult,
     'station'
   >;
+  /** Serial shapes seen per company, for an administrator to approve or reject. */
+  'patterns.list': Op<Record<string, never>, SerialPattern[], 'admin'>;
+  'patterns.decide': Op<{ id: number; status: 'approved' | 'rejected' }, null, 'admin'>;
   'scans.recent': Op<{ count: number }, ScanLog[], 'station'>;
   'scans.history': Op<
     { filters: WireHistoryFilters; after: number | null },
@@ -327,6 +361,8 @@ export const OP_ACCESS: { [K in OpName]: Ops[K]['access'] } = {
   me: 'signed-in',
   'prefs.save': 'signed-in',
   'serials.register': 'station',
+  'patterns.list': 'admin',
+  'patterns.decide': 'admin',
   'scans.recent': 'station',
   'scans.history': 'admin',
   'companies.active': 'station',

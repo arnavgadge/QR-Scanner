@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ocrFormatFeedback, validateSerialFormat } from '../src/services/serial/serialFormat';
+import {
+  ANY_SERIAL_FORMAT,
+  isAnySerialFormat,
+  ocrFormatFeedback,
+  suggestFormatCorrection,
+  validateSerialFormat,
+} from '../src/services/serial/serialFormat';
 import { normalizeSerial } from '../src/utils/serial';
 
 describe('validateSerialFormat', () => {
@@ -18,6 +24,17 @@ describe('validateSerialFormat', () => {
   it('empty pattern accepts any non-empty serial', () => {
     expect(validateSerialFormat('ANYTHING-1', '')).toBe(true);
     expect(validateSerialFormat('', '')).toBe(false);
+  });
+  it('the "any" format (*) accepts any non-empty serial, like an empty one', () => {
+    expect(ANY_SERIAL_FORMAT).toBe('*');
+    expect(isAnySerialFormat('*')).toBe(true);
+    expect(isAnySerialFormat(' * ')).toBe(true);
+    expect(isAnySerialFormat('')).toBe(true);
+    expect(isAnySerialFormat('13WAA#########')).toBe(false);
+    expect(validateSerialFormat('10WAG18718J25', '*')).toBe(true);
+    expect(validateSerialFormat('', '*')).toBe(false);
+    expect(suggestFormatCorrection('10WAG18718J25', '*')).toBeNull();
+    expect(ocrFormatFeedback('ABC', 'ABC', '*')).toEqual({ mismatch: false, suggestion: null });
   });
 });
 

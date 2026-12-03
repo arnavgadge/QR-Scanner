@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/TextField';
 import { useCompanies } from '../../hooks/useCompanies';
 import { useConnection } from '../../hooks/useConnection';
+import { desktopBridge } from '../../desktop/bridge';
 import { useI18n } from '../../hooks/useI18n';
 import { msg } from '../../i18n';
 import { OCR_PROVIDER_LABEL } from '../../services/ocr';
@@ -13,7 +14,9 @@ import { describeSerialFormatMsg, ocrFormatFeedback } from '../../services/seria
 import { codeTypeKey } from '../companies/codeTypeLabel';
 import { CompanyInfoCard } from '../companies/CompanyInfoCard';
 import { SERIAL_INPUT_ID } from '../preferences';
+import { CameraCapture, type CameraReading } from './CameraCapture';
 import { OcrResultPanel } from './OcrResultPanel';
+import { PatternConfirm } from './PatternConfirm';
 import { PhotoCapture } from './PhotoCapture';
 import { PhotoPreview } from './PhotoPreview';
 import { ResultPanel } from './ResultPanel';
@@ -27,6 +30,9 @@ interface Props {
 
 const IMAGE_ACCEPT = 'image/*';
 
+/** The warning shown under the form after a camera reading, if any. */
+type CameraWarning = 'scan.checkCameraSerial' | 'scan.cameraUnsure' | null;
+
 export function ScanWorkflow({ onVerified }: Props) {
   const companies = useCompanies();
   const flow = useScanFlow(companies.selected, onVerified);
@@ -35,8 +41,10 @@ export function ScanWorkflow({ onVerified }: Props) {
   // Desktop: nothing can be checked while the main computer is unreachable (no queue).
   const connected = useConnection() === 'online';
   const serialRef = useRef<HTMLInputElement>(null);
+  const line2Ref = useRef<HTMLInputElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const retryRef = useRef<HTMLButtonElement>(null);
+  const patternRef = useRef<HTMLButtonElement>(null);
   const ocrRetakeRef = useRef<HTMLButtonElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
@@ -48,11 +56,30 @@ export function ScanWorkflow({ onVerified }: Props) {
     problem: SerialInputProblem;
   } | null>(null);
 
+  // Desktop only: reading the serial from a camera, when this install has the recognition model.
+  const [cameraReady, setCameraReady] = useState(false);
+  // Which engraved line the open camera is reading (one line per capture); null = closed.
+  const [cameraFor, setCameraFor] = useState<1 | 2 | null>(null);
+  const [serialWarning, setSerialWarning] = useState<CameraWarning>(null);
+  const [line2Warning, setLine2Warning] = useState<CameraWarning>(null);
+  const cameraWarning = serialWarning ?? line2Warning;
+  useEffect(() => {
+    let alive = true;
+    void desktopBridge()
+      ?.cameraReaderAvailable()
+      .then((ok) => alive && setCameraReady(ok))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   // Keyboard-first: keep focus where the operator acts next.
   useEffect(() => {
     if (state.step === 'input') serialRef.current?.focus();
     if (state.step === 'result') nextRef.current?.focus();
     if (state.step === 'failed') retryRef.current?.focus();
+    if (state.step === 'confirm-pattern') patternRef.current?.focus();
     if (state.step === 'ocr-error') ocrRetakeRef.current?.focus();
     // `companies.status`: the form only exists once the company list has loaded, so focus must be
     // (re)applied then, otherwise a freshly loaded page leaves the focus on <body>.
@@ -88,7 +115,10 @@ export function ScanWorkflow({ onVerified }: Props) {
     view.step === 'ocr-result' ||
     view.step === 'ocr-error';
   const showCompany =
-    view.step !== 'result' && view.step !== 'failed' && view.step !== 'ocr-running';
+    view.step !== 'result' &&
+    view.step !== 'failed' &&
+    view.step !== 'ocr-running' &&
+    view.step !== 'confirm-pattern';
   // Recomputed on every render from the company selected NOW and the text in the field NOW.
   const ocrFeedback =
     view.step === 'ocr-result' && selected
@@ -113,9 +143,31 @@ export function ScanWorkflow({ onVerified }: Props) {
       ? text(flow.validationError)
       : undefined;
 
+  /** A line read by the camera fills its field; the operator still checks and submits it. */
+  const onCameraRead = (reading: CameraReading) => {
+    const warning: CameraWarning = reading.unsure
+      ? 'scan.cameraUnsure'
+      : reading.matchesPattern
+        ? null
+        : 'scan.checkCameraSerial';
+    if (cameraFor === 2) {
+      flow.setLine2(reading.text);
+      setLine2Warning(warning);
+    } else {
+      typeSerial(reading.text);
+      setSerialWarning(warning);
+    }
+    const field = cameraFor === 2 ? line2Ref : serialRef;
+    setCameraFor(null);
+    requestAnimationFrame(() => field.current?.focus());
+  };
+
   // Enter in the field and the button both land here: one verification path.
   const onSubmitManual = (e: FormEvent) => {
     e.preventDefault();
+    setCameraFor(null);
+    setSerialWarning(null);
+    setLine2Warning(null);
     if (!busy) void flow.submit();
   };
 
@@ -219,6 +271,26 @@ export function ScanWorkflow({ onVerified }: Props) {
           </div>
         )}
 
+        {view.step === 'input' && cameraReady && cameraFor === null && (
+          <Button
+            variant="secondary"
+            onClick={() => setCameraFor(1)}
+            disabled={busy}
+            className="min-h-14 w-full text-lg"
+          >
+            {t('scan.useCamera')}
+          </Button>
+        )}
+
+        {view.step === 'input' && cameraReady && cameraFor !== null && (
+          <CameraCapture
+            key={cameraFor}
+            line={cameraFor}
+            onRead={onCameraRead}
+            onClose={() => setCameraFor(null)}
+          />
+        )}
+
         {view.step === 'input' && (
           <form onSubmit={onSubmitManual} className="space-y-4" noValidate>
             <TextField
@@ -227,7 +299,10 @@ export function ScanWorkflow({ onVerified }: Props) {
               ref={serialRef}
               label={t('scan.serialLabel')}
               value={flow.serial}
-              onChange={(e) => typeSerial(e.target.value)}
+              onChange={(e) => {
+                setSerialWarning(null);
+                typeSerial(e.target.value);
+              }}
               error={serialError}
               hint={
                 selected
@@ -241,6 +316,42 @@ export function ScanWorkflow({ onVerified }: Props) {
               lang="en"
               inputMode="text"
             />
+            <TextField
+              variant="code"
+              ref={line2Ref}
+              label={t('scan.line2Label')}
+              value={flow.line2}
+              onChange={(e) => {
+                setLine2Warning(null);
+                flow.setLine2(e.target.value);
+              }}
+              hint={t('scan.line2Hint')}
+              readOnly={busy}
+              autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              lang="en"
+              inputMode="text"
+            />
+            {cameraReady && cameraFor === null && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setCameraFor(2)}
+                disabled={busy}
+                className="min-h-14 w-full text-lg"
+              >
+                {t('scan.useCamera2')}
+              </Button>
+            )}
+            {cameraWarning && (
+              <p
+                role="note"
+                className="rounded-md bg-warn-soft px-3 py-2 text-sm font-semibold text-warn"
+              >
+                {t(cameraWarning)}
+              </p>
+            )}
             <Button
               type="submit"
               disabled={busy || !connected || !selected || selected.codeType === null}
@@ -286,6 +397,17 @@ export function ScanWorkflow({ onVerified }: Props) {
             onConfirm={() => void flow.submit()}
             onRetake={retakeAndOpen}
             onManual={flow.switchToManual}
+          />
+        )}
+
+        {view.step === 'confirm-pattern' && selected && (
+          <PatternConfirm
+            pattern={view.pattern}
+            companyName={selected.name}
+            busy={busy}
+            confirmRef={patternRef}
+            onConfirm={() => void flow.confirmPattern()}
+            onBack={flow.declinePattern}
           />
         )}
 

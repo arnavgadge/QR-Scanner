@@ -36,9 +36,12 @@ import type {
   HandoverRecords,
   HandoverResult,
   PairedNode,
+  PatternStatus,
+  SerialPattern,
   WireExportSerial,
   WireHistoryFilters,
 } from '../../../web/src/desktop/protocol';
+import { serialShape } from '../../../web/src/services/serial/serialShape';
 
 /** Stored user incl. the password hash (never leaves the server). */
 export interface StoredUser extends User {
@@ -67,16 +70,34 @@ export interface NewCompany {
 export interface RegisterRequest {
   serial: string;
   partNo: string;
+  /** The engraving's second line ('' = none). */
+  line2?: string;
   company: { id: string; name: string };
   source: SerialSource;
   actor: Actor;
   station: Station;
   now: string;
+  /**
+   * Set when the company has no strict serial format: the serial's shape (digits and letters by
+   * position) must be one of the company's approved patterns, or the operator must have
+   * confirmed it (`confirmed`). Left out: no pattern check.
+   */
+  patterns?: { confirmed: boolean };
+}
+
+/** An approved pattern of a company with one real serial as an example. */
+export interface KnownPattern {
+  shape: string;
+  example: string;
 }
 
 export type RegisterOutcome =
   | { result: 'new'; record: SerialRecord; log: ScanLog }
-  | { result: 'duplicate'; existing: SerialRecord; log: ScanLog };
+  | { result: 'duplicate'; existing: SerialRecord; log: ScanLog }
+  /** Nothing was written: the shape is not approved and was not confirmed. */
+  | { result: 'unknown-pattern'; shape: string; known: KnownPattern[]; pending: boolean }
+  /** Nothing was written: an administrator rejected this shape. */
+  | { result: 'pattern-rejected'; shape: string };
 
 export interface NodeRecord extends PairedNode {
   revoked: boolean;
@@ -158,6 +179,14 @@ export interface Store {
 
   // serials
   registerSerial(req: RegisterRequest): Promise<RegisterOutcome>;
+  listPatterns(): Promise<SerialPattern[]>;
+  /** An administrator approves or rejects a pattern; false if there is no such pattern. */
+  decidePattern(
+    id: number,
+    status: 'approved' | 'rejected',
+    by: Actor,
+    now: string,
+  ): Promise<boolean>;
   findSerials(keys: { companyId: string; serial: string }[]): Promise<SerialRecord[]>;
   recentScans(count: number): Promise<ScanLog[]>;
   scanHistory(
@@ -231,6 +260,7 @@ export const REPLICATED_TABLES = [
   'import_items',
   'export_history',
   'handover_conflicts',
+  'serial_patterns',
 ] as const;
 export type ReplicatedTable = (typeof REPLICATED_TABLES)[number];
 
@@ -309,6 +339,7 @@ CREATE TABLE IF NOT EXISTS serials (
   company_id TEXT NOT NULL,
   serial TEXT NOT NULL,
   part_no TEXT NOT NULL DEFAULT '',
+  line2 TEXT NOT NULL DEFAULT '',
   company_name TEXT NOT NULL,
   source TEXT NOT NULL CHECK (source IN ('excel', 'manual', 'scan')),
   scanned_at TEXT NOT NULL,
@@ -393,6 +424,19 @@ CREATE TABLE IF NOT EXISTS repl_log (
   rid INTEGER NOT NULL,
   data TEXT
 );
+CREATE TABLE IF NOT EXISTS serial_patterns (
+  id INTEGER PRIMARY KEY,
+  company_id TEXT NOT NULL,
+  shape TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('approved', 'pending', 'rejected')),
+  example TEXT NOT NULL,
+  seen_count INTEGER NOT NULL DEFAULT 0,
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  decided_by_name TEXT NOT NULL DEFAULT '',
+  decided_at TEXT,
+  UNIQUE (company_id, shape)
+);
 CREATE TABLE IF NOT EXISTS export_history (
   id INTEGER PRIMARY KEY,
   filename TEXT NOT NULL,
@@ -456,6 +500,7 @@ function toSerial(r: Row): SerialRecord {
   return {
     serial: str(r.serial),
     partNo: str(r.part_no),
+    ...(str(r.line2) ? { line2: str(r.line2) } : {}),
     company: str(r.company_name),
     companyId: str(r.company_id),
     source: r.source as SerialSource,
@@ -546,6 +591,9 @@ function migrate(db: Database.Database) {
   const scanLog = columns('scan_log');
   db.transaction(() => {
     if (!serials.has('import_id')) db.exec('ALTER TABLE serials ADD COLUMN import_id INTEGER');
+    if (!serials.has('line2')) {
+      db.exec("ALTER TABLE serials ADD COLUMN line2 TEXT NOT NULL DEFAULT ''");
+    }
     if (!scanLog.has('kind')) {
       // Every existing history row is a station scan.
       db.exec(
@@ -867,17 +915,52 @@ export class SqliteStore implements Store {
   /** The atomic registration: one write transaction (IMMEDIATE = takes the write lock first). */
   private readonly registerTx = (req: RegisterRequest): RegisterOutcome => {
     const tx = this.db.transaction((r: RegisterRequest): RegisterOutcome => {
+      // Pattern gate (only when the company has no strict format). A serial that is already
+      // registered is a duplicate whatever its shape, so the gate only looks at new serials.
+      let patternStatus: PatternStatus | null = null;
+      if (r.patterns) {
+        const taken = this.db
+          .prepare('SELECT 1 FROM serials WHERE company_id = ? AND serial = ?')
+          .get(r.company.id, r.serial);
+        if (!taken) {
+          const shape = serialShape(r.serial);
+          const row = this.db
+            .prepare('SELECT status FROM serial_patterns WHERE company_id = ? AND shape = ?')
+            .get(r.company.id, shape) as { status: PatternStatus } | undefined;
+          if (row?.status === 'rejected') return { result: 'pattern-rejected', shape };
+          if (row?.status === 'approved') {
+            patternStatus = 'approved';
+          } else {
+            const known = this.db
+              .prepare(
+                `SELECT shape, example FROM serial_patterns
+                 WHERE company_id = ? AND status = 'approved'
+                 ORDER BY seen_count DESC, id LIMIT 5`,
+              )
+              .all(r.company.id) as KnownPattern[];
+            if (known.length === 0 && !row) {
+              // The company's first pattern: nothing to compare with, so it is the baseline.
+              patternStatus = 'approved';
+            } else if (!r.patterns.confirmed) {
+              return { result: 'unknown-pattern', shape, known, pending: row !== undefined };
+            } else {
+              patternStatus = 'pending';
+            }
+          }
+        }
+      }
       const inserted = this.db
         .prepare(
-          `INSERT INTO serials (company_id, serial, part_no, company_name, source, scanned_at,
-             scanned_by, scanned_by_name, node_id, node_name)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO serials (company_id, serial, part_no, line2, company_name, source,
+             scanned_at, scanned_by, scanned_by_name, node_id, node_name)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(company_id, serial) DO NOTHING`,
         )
         .run(
           r.company.id,
           r.serial,
           r.partNo,
+          r.line2 ?? '',
           r.company.name,
           r.source,
           r.now,
@@ -887,6 +970,7 @@ export class SqliteStore implements Store {
           r.station.name,
         );
       const isNew = inserted.changes === 1;
+      if (isNew && patternStatus) this.notePattern(r.company.id, r.serial, patternStatus, r.now);
       const log = this.db
         .prepare(
           `INSERT INTO scan_log (serial, result, company_id, company_name, source, scanned_by,
@@ -922,6 +1006,48 @@ export class SqliteStore implements Store {
     });
     return tx.immediate(req);
   };
+
+  /** Counts a new serial under its shape; a new shape is stored with `status` (existing ones keep theirs). */
+  private notePattern(companyId: string, serial: string, status: PatternStatus, now: string) {
+    this.db
+      .prepare(
+        `INSERT INTO serial_patterns (company_id, shape, status, example, seen_count, first_seen_at, last_seen_at)
+         VALUES (?, ?, ?, ?, 1, ?, ?)
+         ON CONFLICT(company_id, shape) DO UPDATE SET
+           seen_count = seen_count + 1, last_seen_at = excluded.last_seen_at`,
+      )
+      .run(companyId, serialShape(serial), status, serial, now, now);
+  }
+
+  async listPatterns(): Promise<SerialPattern[]> {
+    return this.all(
+      `SELECT p.*, COALESCE(c.name, p.company_id) AS company_name
+       FROM serial_patterns p LEFT JOIN companies c ON c.id = p.company_id
+       ORDER BY CASE p.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,
+                company_name, p.seen_count DESC, p.id`,
+    ).map((r) => ({
+      id: num(r.id),
+      companyId: str(r.company_id),
+      companyName: str(r.company_name),
+      shape: str(r.shape),
+      status: r.status as PatternStatus,
+      example: str(r.example),
+      seenCount: num(r.seen_count),
+      firstSeenAt: str(r.first_seen_at),
+      lastSeenAt: str(r.last_seen_at),
+      decidedByName: str(r.decided_by_name),
+      decidedAt: strOrNull(r.decided_at),
+    }));
+  }
+
+  async decidePattern(id: number, status: 'approved' | 'rejected', by: Actor, now: string) {
+    const res = this.db
+      .prepare(
+        'UPDATE serial_patterns SET status = ?, decided_by_name = ?, decided_at = ? WHERE id = ?',
+      )
+      .run(status, by.name, now, id);
+    return res.changes === 1;
+  }
 
   async findSerials(keys: { companyId: string; serial: string }[]) {
     const stmt = this.db.prepare(`${SERIAL_WITH_FILE} WHERE s.company_id = ? AND s.serial = ?`);
@@ -1008,6 +1134,18 @@ export class SqliteStore implements Store {
     return log;
   }
 
+  /** An imported serial was checked by an administrator: its shape counts as an approved pattern. */
+  private noteImportedPattern(companyId: string, serial: string, now: string) {
+    this.db
+      .prepare(
+        `INSERT INTO serial_patterns (company_id, shape, status, example, seen_count, first_seen_at, last_seen_at, decided_at)
+         VALUES (?, ?, 'approved', ?, 1, ?, ?, ?)
+         ON CONFLICT(company_id, shape) DO UPDATE SET
+           seen_count = seen_count + 1, last_seen_at = excluded.last_seen_at`,
+      )
+      .run(companyId, serialShape(serial), serial, now, now, now);
+  }
+
   async importSerials(
     rows: ImportRowToCreate[],
     actor: Actor,
@@ -1048,6 +1186,7 @@ export class SqliteStore implements Store {
         );
         if (res.changes === 1) {
           created++;
+          this.noteImportedPattern(r.companyId, r.serial, now);
           log.run(
             r.serial,
             r.companyId,
@@ -1467,12 +1606,13 @@ export class SqliteStore implements Store {
             const oldImport =
               r.import_id === null || r.import_id === undefined ? null : num(r.import_id);
             this.run(
-              `INSERT INTO serials (company_id, serial, part_no, company_name, source, scanned_at,
-               scanned_by, scanned_by_name, node_id, node_name, import_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              `INSERT INTO serials (company_id, serial, part_no, line2, company_name, source,
+               scanned_at, scanned_by, scanned_by_name, node_id, node_name, import_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
               companyId,
               serial,
               s(r.part_no),
+              s(r.line2),
               s(r.company_name),
               source,
               s(r.scanned_at),

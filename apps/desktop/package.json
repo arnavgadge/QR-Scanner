@@ -24,6 +24,7 @@
     "better-sqlite3": "^13.0.3",
     "bonjour-service": "^1.4.4",
     "fast-srp-hap": "^2.0.4",
+    "onnxruntime-node": "^1.31.0",
     "selfsigned": "^5.5.0",
     "ws": "^8.22.0"
   },
@@ -47,10 +48,14 @@
     },
     "files": [
       "build/**/*",
-      "package.json"
+      "package.json",
+      "!build/ocr/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**"
     ],
     "asarUnpack": [
-      "**/*.node"
+      "**/*.node",
+      "**/onnxruntime-node/bin/napi-v6/win32/x64/**"
     ],
     "npmRebuild": false,
     "win": {
@@ -75,6 +80,16 @@
       "shortcutName": "VICIMUS Serial Station",
       "include": "build-resources/installer.nsh",
       "artifactName": "VICIMUS-Serial-Station-Setup-${version}.${ext}"
-    }
+    },
+    "extraResources": [
+      {
+        "from": "build/ocr",
+        "to": "ocr",
+        "filter": [
+          "rec.onnx",
+          "dict.txt"
+        ]
+      }
+    ]
   }
 }

@@ -86,6 +86,10 @@ export const router = createRouter([
                           element: desktopPage(() => import('../desktop/pages/FindSerialPage')),
                         },
                         {
+                          path: '/admin/patterns',
+                          element: desktopPage(() => import('../desktop/pages/PatternsPage')),
+                        },
+                        {
                           path: '/admin/stations',
                           element: desktopPage(() => import('../desktop/pages/StationsPage')),
                         },

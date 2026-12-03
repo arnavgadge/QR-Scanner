@@ -12,7 +12,9 @@ import { msg } from '../../../web/src/i18n/core';
 import type { DesktopEvent } from '../../../web/src/desktop/bridge';
 import type { OpName, WireResult } from '../../../web/src/desktop/protocol';
 import { electronRuntimeDeps, loadConfig, saveConfig } from './config';
+import { resetComputer } from './resetComputer';
 import { Runtime } from './runtime';
+import { cameraReaderAvailable, readSerial } from './serialReader';
 
 const APP_NAME = 'VICIMUS Serial Station';
 
@@ -120,6 +122,7 @@ function registerIpc(rt: Runtime) {
   ipcMain.handle('desktop:stopDiscovery', () => rt.stopDiscovery());
   ipcMain.handle('desktop:pairStation', (_e, input) => rt.pairStation(input));
   ipcMain.handle('desktop:resetPairing', () => rt.resetPairing());
+  ipcMain.handle('desktop:resetComputer', () => resetComputer(rt));
   ipcMain.handle('desktop:promote', async (_e, input) => {
     const r = await rt.promote(input);
     if (r.ok) setupServerExtras(); // now the main computer: keeps running in the tray
@@ -129,6 +132,10 @@ function registerIpc(rt: Runtime) {
 
   ipcMain.handle('desktop:listPrinters', async (e) =>
     (await e.sender.getPrintersAsync()).map((p) => p.name).sort((a, b) => a.localeCompare(b)),
+  );
+  ipcMain.handle('desktop:cameraReaderAvailable', () => cameraReaderAvailable());
+  ipcMain.handle('desktop:readSerial', (_e, image, line, context) =>
+    readSerial(image, line === 2 ? 2 : 1, context),
   );
   ipcMain.handle('desktop:getPrinter', () => loadConfig().printer);
   ipcMain.handle('desktop:setPrinter', (_e, name: string) => {
@@ -185,8 +192,20 @@ function blockNetwork() {
     const allowed = /^(file|devtools|data|blob):/.test(details.url);
     callback({ cancel: !allowed });
   });
-  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) =>
-    callback(false),
+  // The only permission the page gets: the camera (video, never the microphone), for the app's
+  // own page, to read serials at a station.
+  const ownPage = (url: string | undefined) => !!url && url.startsWith('file://');
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
+    const types = 'mediaTypes' in details ? (details.mediaTypes ?? []) : [];
+    callback(
+      permission === 'media' &&
+        ownPage(details.requestingUrl) &&
+        types.length > 0 &&
+        types.every((t) => t === 'video'),
+    );
+  });
+  session.defaultSession.setPermissionCheckHandler(
+    (_wc, permission, requestingOrigin) => permission === 'media' && ownPage(requestingOrigin),
   );
 }
 

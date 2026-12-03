@@ -16,6 +16,7 @@ import {
 import { errorText, toAppError } from '../../services/errors';
 import type { Company } from '../../types';
 import { LABEL_SIZE_MM } from '../../config/label';
+import { isAnySerialFormat } from '../../services/serial/serialFormat';
 import { codeTypeKey } from '../companies/codeTypeLabel';
 
 import { msg, type Msg, type Text } from '../../i18n/core';
@@ -324,7 +325,7 @@ export function CompaniesPanel() {
                     )}
                   </td>
                   <td className="px-3 py-2 font-mono text-sm">
-                    {c.serialFormat || t('common.any')}
+                    {isAnySerialFormat(c.serialFormat) ? t('common.any') : c.serialFormat}
                   </td>
                   <td className="px-3 py-2">
                     <span className={c.active ? 'font-semibold text-success' : 'font-semibold'}>

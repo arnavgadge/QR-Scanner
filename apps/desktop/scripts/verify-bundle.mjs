@@ -1,6 +1,6 @@
 // Checks the built desktop app (build/): no Firebase anywhere, and nothing that would make an
 // internet request. Run after `npm run build`. Exit code 1 on any finding.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const walk = (d) =>
@@ -26,6 +26,7 @@ for (const f of files) {
   for (const m of text.matchAll(/@import\s+url\(["']?(https?:[^)"']+)/g))
     findings.push(`remote CSS ${m[1]} in ${f}`);
 }
+if (!existsSync('build/ocr/rec.onnx')) findings.push('camera model build/ocr/rec.onnx is missing');
 if (findings.length) {
   console.error('Desktop bundle check FAILED:\n' + findings.join('\n'));
   process.exit(1);

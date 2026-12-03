@@ -69,6 +69,15 @@ export function BarcodeLabel({ label, code, mode = 'preview' }: Props) {
           >
             {label.serial}
           </p>
+          {label.line2 && (
+            <p
+              data-testid="label-line2"
+              className="font-mono font-bold tracking-wider break-all"
+              style={{ fontSize: '6.4cqw', lineHeight: 1.1 }}
+            >
+              {label.line2}
+            </p>
+          )}
           {label.timestamp && (
             <p data-testid="label-time" style={{ fontSize: '3cqw', lineHeight: 1.2 }}>
               {formatLabelDateTime(label.timestamp)}

@@ -54,7 +54,16 @@ def _glyphs(variant: bool) -> dict[str, list[Stroke]]:
         "1": [line(0.5, 0, 0.5, 1), line(0.5, 0, 0.22, 0.22)]
         + ([] if variant else [line(0.2, 1, 0.8, 1)]),
         "2": [arc(0.5, 0.27, 0.46, 0.27, 180, 400), line(0.85, 0.44, 0, 1), line(0, 1, 1, 1)],
-        "3": [arc(0.5, 0.26, 0.45, 0.26, 200, 450), arc(0.5, 0.75, 0.5, 0.25, 270, 520)],
+        # As on the real plates: a flat bar across the top, a slanted stroke down to the middle, then
+        # a rounded bottom (without this the model took it for a 5). The variant keeps the older
+        # round-topped 3, which is rarer on the plates.
+        "3": [
+            line(0.08, 0, 0.92, 0),
+            line(0.92, 0, 0.4, 0.43),
+            arc(0.5, 0.72, 0.5, 0.28, 262, 520),
+        ]
+        if not variant
+        else [arc(0.5, 0.26, 0.45, 0.26, 200, 450), arc(0.5, 0.75, 0.5, 0.25, 270, 520)],
         "4": [line(0.72, 1, 0.72, 0), line(0.72, 0, 0, 0.7), line(0, 0.7, 1, 0.7)],
         "5": [
             line(0.9, 0, 0.14, 0),
@@ -110,7 +119,7 @@ def _glyphs(variant: bool) -> dict[str, list[Stroke]]:
 
 
 GLYPHS = _glyphs(False)
-GLYPHS_VARIANT = _glyphs(True)  # "1" without foot, straighter "7"
+GLYPHS_VARIANT = _glyphs(True)  # "1" without foot, straighter "7", round-topped "3"
 assert set(GLYPHS) == set("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
 

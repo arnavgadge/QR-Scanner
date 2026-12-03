@@ -295,7 +295,7 @@ describe('admin administration architecture (Phase 9)', () => {
       expect(layout).toContain(`'${key}'`);
       expect(en[key as keyof typeof en]).toBe(english);
     }
-    expect(layout).toContain('VICIMUS');
+    expect(layout).toContain('Windals');
   });
 });
 

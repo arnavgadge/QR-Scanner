@@ -7,7 +7,7 @@ import { useI18n } from '../hooks/useI18n';
 import type { MessageKey } from '../i18n';
 
 /** Brand name: a proper name, shown as-is in every language. */
-const BRAND = 'VICIMUS';
+const BRAND = 'Windals';
 
 /** Desktop: backup offline / choose a new backup / registering paused (not in the web build). */
 const ClusterBanner =
@@ -23,6 +23,7 @@ const items: { to: string; label: MessageKey; end?: boolean }[] = [
   ...(import.meta.env.MODE === 'desktop'
     ? [
         { to: '/admin/find', label: 'nav.findSerial' as MessageKey },
+        { to: '/admin/patterns', label: 'nav.patterns' as MessageKey },
         { to: '/admin/stations', label: 'nav.stations' as MessageKey },
         { to: '/station', label: 'nav.thisComputer' as MessageKey },
       ]

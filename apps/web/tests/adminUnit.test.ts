@@ -25,6 +25,9 @@ describe('company validation', () => {
   it('limits length and rejects spaces or slashes in the format', () => {
     expect(validateCompanyInput({ ...ok, name: 'x'.repeat(81) }).name).toBeTruthy();
     expect(validateCompanyInput({ ...ok, serialFormat: 'A B' }).serialFormat).toBeTruthy();
+    expect(validateCompanyInput({ ...ok, serialFormat: '*' })).toEqual({}); // any serial
+    expect(validateCompanyInput({ ...ok, serialFormat: '**' }).serialFormat).toBeTruthy();
+    expect(validateCompanyInput({ ...ok, serialFormat: '10*' }).serialFormat).toBeTruthy();
     expect(validateCompanyInput({ ...ok, serialFormat: 'A/B' }).serialFormat).toBeTruthy();
     expect(
       validateCompanyInput({ ...ok, serialFormat: 'A'.repeat(101) }).serialFormat,

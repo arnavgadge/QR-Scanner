@@ -154,6 +154,8 @@ export const desktopDataService: DataService = {
         companyId: input.companyId,
         source: input.source,
         ...(input.partNo ? { partNo: input.partNo } : {}),
+        ...(input.line2 ? { line2: input.line2 } : {}),
+        ...(input.confirmPattern ? { confirmPattern: true } : {}),
       });
     } catch (e) {
       if (
